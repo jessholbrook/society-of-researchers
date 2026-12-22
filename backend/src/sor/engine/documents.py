@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 # Every agent reads every document in full, so this has to leave room in the
-# model's context window (about 100k tokens of the smallest one, 200k).
+# model's context window. It is about 130k tokens; current models take 1M.
 MAX_PROJECT_CHARS = 400_000
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"

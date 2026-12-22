@@ -203,8 +203,6 @@ export default function AgentsPage() {
                     perspective: "",
                     system_prompt: "",
                     stage: addingToStage,
-                    temperature: 0.7,
-                    model: "claude-sonnet-4-6",
                     conflict_partners: [],
                     enabled: true,
                     project_id: projectId,

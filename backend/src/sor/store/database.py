@@ -6,6 +6,7 @@ from pathlib import Path
 
 import aiosqlite
 
+from ..config import DEFAULT_MODEL
 from ..models import (
     AgentConfig,
     AgentOutput,
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS agents (
     system_prompt TEXT NOT NULL,
     stage INTEGER NOT NULL,
     temperature REAL DEFAULT 0.7,
-    model TEXT DEFAULT 'claude-sonnet-4-6',
+    model TEXT NOT NULL,
     conflict_partners TEXT DEFAULT '[]',
     enabled INTEGER DEFAULT 1,
     project_id TEXT,
@@ -176,6 +177,12 @@ class Database:
                                  agent.model, json.dumps(agent.conflict_partners),
                                  int(agent.enabled), project_id),
                             )
+
+            # Migrate: agents still on the previous default model. No screen
+            # offers a choice of model, so nobody picked it on purpose.
+            await db.execute(
+                "UPDATE agents SET model = ? WHERE model = 'claude-sonnet-4-6'", (DEFAULT_MODEL,)
+            )
 
             await db.commit()
 

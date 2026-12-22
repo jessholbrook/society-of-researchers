@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from ..config import DEFAULT_MODEL
+
 
 def _new_id() -> str:
     return uuid4().hex[:12]
@@ -38,8 +40,8 @@ class AgentConfig(BaseModel):
     perspective: str = ""
     system_prompt: str
     stage: int
-    temperature: float = 0.7
-    model: str = "claude-sonnet-4-6"
+    temperature: float = 0.7  # unused: current models reject it. The iOS app reads it.
+    model: str = DEFAULT_MODEL
     conflict_partners: list[str] = Field(default_factory=list)
     enabled: bool = True
     project_id: str | None = None

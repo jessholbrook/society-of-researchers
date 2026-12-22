@@ -131,7 +131,6 @@ async def detect_conflicts(
         data = await llm_client.complete_json(
             system_prompt=CONFLICT_DETECTION_PROMPT,
             user_message=user_message,
-            temperature=0.0,
             max_tokens=MAX_REPORT_TOKENS,
         )
     except LLMError as exc:
@@ -220,7 +219,6 @@ async def _probe_for_disagreements(
         return await llm_client.complete_json(
             system_prompt=DISAGREEMENT_PROBE_PROMPT,
             user_message=user_message,
-            temperature=0.2,  # Slightly creative to find subtle differences
             max_tokens=MAX_REPORT_TOKENS,
         )
     except LLMError:

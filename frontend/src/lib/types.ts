@@ -12,8 +12,6 @@ export interface AgentConfig {
   perspective: string;
   system_prompt: string;
   stage: number;
-  temperature: number;
-  model: string;
   conflict_partners: string[];
   enabled: boolean;
   project_id: string | null;

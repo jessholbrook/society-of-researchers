@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..config import DEFAULT_MODEL
 from ..models import AgentConfig
 from ..store.database import Database
 
@@ -16,7 +17,7 @@ class CreateAgentRequest(BaseModel):
     system_prompt: str
     stage: int
     temperature: float = 0.7
-    model: str = "claude-sonnet-4-6"
+    model: str = DEFAULT_MODEL
     conflict_partners: list[str] = []
     enabled: bool = True
     project_id: str | None = None

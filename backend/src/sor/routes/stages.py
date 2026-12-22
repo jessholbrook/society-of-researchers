@@ -242,9 +242,7 @@ async def _write_report(project_id: str) -> dict:
         report = await get_llm().complete(
             system_prompt=REPORT_SYSTEM_PROMPT,
             user_message=build_report_message(project),
-            temperature=0.3,
             max_tokens=16000,
-            require_complete=True,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}")

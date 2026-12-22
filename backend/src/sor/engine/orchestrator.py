@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
+from datetime import date
 
 from ..models import (
     AgentConfig,
@@ -51,7 +52,8 @@ def _evidence_rules(stage_number: int, has_documents: bool, can_search: bool) ->
         )
     if can_search:
         rules.append(
-            "You can search the web. Search before you write, prefer primary sources, and look "
+            f"Today's date is {date.today():%B %d, %Y}, well after your training data ends. You can "
+            "search the web. Search before you write, even for things you feel sure of, prefer primary sources, and look "
             "for evidence against the obvious answer as well as for it. Finish searching, then "
             "write your analysis in one go. Don't put confidential details from the documents "
             "or project context into search queries."
@@ -288,7 +290,6 @@ class StageOrchestrator:
             completion = await self._llm.research(
                 system_prompt=agent.system_prompt,
                 user_message=user_message,
-                temperature=agent.temperature,
                 model=settings.agent_model or agent.model,
                 max_tokens=settings.agent_max_tokens,
                 documents=documents,

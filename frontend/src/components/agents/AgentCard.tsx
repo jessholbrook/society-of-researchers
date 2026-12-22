@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Trash2, Zap } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { AgentConfig } from "@/lib/types";
 import { STAGE_NAMES } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -72,14 +72,6 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
             &quot;{agent.perspective}&quot;
           </p>
         )}
-
-        <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Zap className="size-3" />
-            Temp: {agent.temperature.toFixed(1)}
-          </span>
-          <span>{agent.model}</span>
-        </div>
 
         <div className="flex items-center gap-1 pt-2 border-t">
           <Button

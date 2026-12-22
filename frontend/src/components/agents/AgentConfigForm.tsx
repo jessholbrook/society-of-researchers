@@ -30,7 +30,6 @@ export function AgentConfigForm({
   const [role, setRole] = useState(agent?.role || "");
   const [perspective, setPerspective] = useState(agent?.perspective || "");
   const [systemPrompt, setSystemPrompt] = useState(agent?.system_prompt || "");
-  const [temperature, setTemperature] = useState(agent?.temperature ?? 0.7);
   const [stage, setStage] = useState(agent?.stage ?? 1);
   const [saving, setSaving] = useState(false);
 
@@ -47,14 +46,13 @@ export function AgentConfigForm({
           role: role.trim(),
           perspective: perspective.trim(),
           system_prompt: systemPrompt.trim(),
-          temperature,
           stage,
         });
       } finally {
         setSaving(false);
       }
     },
-    [name, role, perspective, systemPrompt, temperature, stage, onSave]
+    [name, role, perspective, systemPrompt, stage, onSave]
   );
 
   return (
@@ -108,30 +106,6 @@ export function AgentConfigForm({
           rows={8}
           className="font-mono leading-relaxed"
         />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-temp" className="flex items-baseline gap-1.5">
-          Temperature:
-          <span className="font-normal text-primary">{temperature.toFixed(1)}</span>
-        </Label>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-muted-foreground">0.0</span>
-          <input
-            id="agent-temp"
-            type="range"
-            min="0"
-            max="1"
-            step="0.1"
-            value={temperature}
-            onChange={(e) => setTemperature(parseFloat(e.target.value))}
-            className="flex-1 h-2 bg-muted rounded-full appearance-none cursor-pointer accent-primary"
-          />
-          <span className="text-xs text-muted-foreground">1.0</span>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Lower = more focused, higher = more creative
-        </p>
       </div>
 
       <div className="space-y-2">

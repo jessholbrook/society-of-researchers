@@ -65,7 +65,7 @@ When you click **Run Stage**, agents start in waves (capped at 2 concurrent on t
 
 Stage 2 (Evidence Gathering) works from two things:
 
-- **Your documents.** PDF, Word (`.docx`), text or CSV. Every agent reads them in full, in every stage you run after adding them. The limit is 400,000 characters per project.
+- **Your documents.** PDF, Word (`.docx`), text or CSV. Every agent reads them in full, in every stage you run after adding them. The limit is 400,000 characters per project. Haiku 5.5 costs five times more per token on prompts over 100,000 tokens, which takes roughly 300,000 characters.
 - **Web search.** On by default, with a switch per project. Agents write their own queries from your question, context and documents, so turn it off for confidential work. Only Stage 2 searches; later stages work from the evidence you approved.
 
 Claims that cite a document or web page carry a tag like **S3**. Click it to see the passage. Tags come from the citations the Claude API attaches to its response, not from the model's say-so, and they keep the same number in later stages and in the report. If a model writes a tag that doesn't exist, it is replaced with "[unknown source]". A claim with no tag has no source.
@@ -88,7 +88,7 @@ Approving a stage locks its output and passes it as context to the next stage's 
 
 ### Agent management
 
-Toggle agents on/off per project, edit their system prompts, change temperature and stage assignment, or create entirely new ones.
+Toggle agents on/off per project, edit their system prompts, change stage assignment, or create entirely new ones.
 
 ![Agents page](docs/screenshots/04-agents.png)
 
@@ -121,20 +121,19 @@ Backend reads these from `backend/.env` (or env vars on the deployed host):
 | Variable | Default | What it does |
 |----------|---------|--------------|
 | `ANTHROPIC_API_KEY` | _(required)_ | Anthropic API key |
-| `DEFAULT_MODEL` | `claude-sonnet-4-6` | Model for conflict detection + report generation (full quality) |
-| `AGENT_MODEL` | _(unset)_ | If set, overrides the per-agent stored model. Use `claude-haiku-4-5-20251001` for fast demos |
-| `AGENT_MAX_TOKENS` | `4096` | Cap on response length per agent run |
+| `DEFAULT_MODEL` | `claude-sonnet-5-6` | Model for conflict detection + report generation (full quality) |
+| `AGENT_MODEL` | _(unset)_ | If set, overrides the per-agent stored model. Use `claude-haiku-5-5` for fast, cheap demos |
+| `AGENT_MAX_TOKENS` | `5500` | Cap on answer length per agent run. Room for the model's thinking is added on top |
 | `AGENT_MAX_CONCURRENCY` | `3` | How many agent calls hit Anthropic at once. Lower this if you hit `429: concurrent connections` errors |
 | `WEB_SEARCH_MAX_USES` | `5` | Most web searches one Stage 2 agent may run. Anthropic charges $10 per 1,000 searches, plus tokens for the results |
 | `APP_PASSWORD` | _(unset)_ | Shared password for the whole API. Unset means **no login**: anyone with the URL can read, delete, and spend your credits. The iOS app can't send a password yet |
 | `SHUTDOWN_GRACE_SECONDS` | `5` | How long in-flight stage runs get to finish when the server stops |
 | `DATABASE_PATH` | `./data/sor.db` | SQLite path |
 
-Demo-mode preset (set on the live Fly app):
+Demo-mode preset (for the live Fly app):
 
 ```bash
-AGENT_MODEL=claude-haiku-4-5-20251001
-AGENT_MAX_TOKENS=1200
+AGENT_MODEL=claude-haiku-5-5
 AGENT_MAX_CONCURRENCY=2
 ```
 

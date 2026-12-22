@@ -11,11 +11,14 @@ from dataclasses import dataclass, field
 import httpx
 from json_repair import repair_json
 
+from ..config import DEFAULT_MODEL
+
 MAX_RETRIES = 5
 INITIAL_BACKOFF = 2.0  # seconds
 LONG_CALL_TIMEOUT = 600.0  # seconds, for calls that need a big output budget
 MAX_RESUMES = 5  # how often to continue a turn the API paused mid-search
 SEARCH_TOKEN_ALLOWANCE = 300  # output tokens per search, on top of the answer
+THINKING_ALLOWANCE = 8000  # current models think first, and it counts as output
 CUT_OFF_NOTE = "\n\n_[This answer was cut off at the length limit.]_"
 
 
@@ -44,7 +47,7 @@ class Completion:
 class LLMClient:
     """Thin async wrapper around the Anthropic Messages API."""
 
-    def __init__(self, api_key: str, default_model: str = "claude-sonnet-4-6"):
+    def __init__(self, api_key: str, default_model: str = DEFAULT_MODEL):
         self._api_key = api_key
         self._default_model = default_model
         self._client = httpx.AsyncClient(
@@ -61,38 +64,33 @@ class LLMClient:
         self,
         system_prompt: str,
         user_message: str,
-        temperature: float = 0.7,
         max_tokens: int = 4096,
         model: str | None = None,
-        require_complete: bool = False,
     ) -> str:
         """Send a single-turn completion request and return the text response.
 
         Args:
             system_prompt: The system-level instruction for the model.
             user_message: The user turn content.
-            temperature: Sampling temperature (0.0 - 1.0).
-            max_tokens: Maximum tokens in the response.
+            max_tokens: Maximum tokens in the response, thinking included.
             model: Override the default model for this call.
-            require_complete: Raise if the response hit max_tokens, instead of
-                returning text that stops partway through.
 
         Returns:
             The assistant's text response.
 
         Raises:
-            LLMError: On any API or network error.
+            LLMError: On any API or network error, or if the response hit
+                max_tokens and so stops partway through.
         """
         payload = {
             "model": model or self._default_model,
             "max_tokens": max_tokens,
-            "temperature": temperature,
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_message}],
         }
 
-        data = await self._send(payload, LONG_CALL_TIMEOUT if require_complete else 120.0)
-        if require_complete and data.get("stop_reason") == "max_tokens":
+        data = await self._send(payload, LONG_CALL_TIMEOUT)
+        if data.get("stop_reason") == "max_tokens":
             raise LLMError(f"The response was cut off at the {max_tokens}-token limit.")
         return self._extract_text(data)
 
@@ -102,7 +100,6 @@ class LLMClient:
         user_message: str,
         documents: list[dict] | None = None,
         max_searches: int = 0,
-        temperature: float = 0.7,
         max_tokens: int = 4096,
         model: str | None = None,
     ) -> Completion:
@@ -114,6 +111,8 @@ class LLMClient:
         Args:
             documents: Dicts with id, filename and extracted_text.
             max_searches: Most web searches to allow. 0 turns search off.
+            max_tokens: Length limit for the answer. Room for thinking and
+                searching is added on top.
         """
         documents = documents or []
         content = [
@@ -128,8 +127,9 @@ class LLMClient:
         messages = [{"role": "user", "content": [*content, {"type": "text", "text": user_message}]}]
         payload = {
             "model": model or self._default_model,
-            "max_tokens": max_tokens + max_searches * SEARCH_TOKEN_ALLOWANCE,
-            "temperature": temperature,
+            "max_tokens": (
+                max_tokens + THINKING_ALLOWANCE + max_searches * SEARCH_TOKEN_ALLOWANCE
+            ),
             "system": system_prompt,
             "messages": messages,
         }
@@ -159,16 +159,32 @@ class LLMClient:
 
     async def _send(self, payload: dict, timeout: float) -> dict:
         """POST to the Messages API, retrying when a retry can help."""
+        headers = {}
+        if payload["model"].startswith("claude-sonnet-5-"):
+            # If a safety filter declines, let the API try its fallback model.
+            # Haiku has no fallback, and older models have no such filter.
+            headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
+            payload = {**payload, "fallbacks": "default"}
+
         last_error: Exception | None = None
         for attempt in range(MAX_RETRIES):
             try:
                 response = await self._client.post(
                     "/v1/messages",
                     json=payload,
+                    headers=headers,
                     timeout=httpx.Timeout(timeout, connect=10.0),
                 )
                 response.raise_for_status()
-                return response.json()
+                data = response.json()
+                if data.get("stop_reason") == "refusal":
+                    category = (data.get("stop_details") or {}).get("category")
+                    raise LLMError(
+                        "The model's safety filter declined this request"
+                        f"{f' ({category})' if category else ''}. "
+                        "Rewording the question or the agent's instructions may help."
+                    )
+                return data
             except httpx.HTTPStatusError as exc:
                 last_error = exc
                 status = exc.response.status_code
@@ -205,7 +221,6 @@ class LLMClient:
         self,
         system_prompt: str,
         user_message: str,
-        temperature: float = 0.0,
         max_tokens: int = 4096,
         model: str | None = None,
     ) -> dict:
@@ -217,7 +232,6 @@ class LLMClient:
         Args:
             system_prompt: The system-level instruction for the model.
             user_message: The user turn content.
-            temperature: Sampling temperature (defaults to 0.0 for determinism).
             max_tokens: Maximum tokens in the response.
             model: Override the default model for this call.
 
@@ -230,12 +244,8 @@ class LLMClient:
         raw = await self.complete(
             system_prompt=system_prompt,
             user_message=user_message,
-            temperature=temperature,
             max_tokens=max_tokens,
             model=model,
-            # A truncated response can be "repaired" into valid JSON that is
-            # silently missing whole sections, so refuse it outright.
-            require_complete=True,
         )
 
         text = raw.strip()
