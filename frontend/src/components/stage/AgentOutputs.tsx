@@ -80,9 +80,9 @@ export function OutputList({
               <p className="text-sm break-words text-destructive">{output.error}</p>
             ) : (
               <>
-                <CitedMarkdown>{output.content}</CitedMarkdown>
+                <CitedMarkdown className="agent-output">{output.content}</CitedMarkdown>
                 {output.searches.length > 0 && (
-                  <p className="mt-4 max-w-[72ch] border-t pt-3 text-xs break-words text-muted-foreground">
+                  <p className="mt-4 max-w-[62ch] border-t pt-3 text-xs break-words text-muted-foreground">
                     Searched for: {output.searches.join(" · ")}
                   </p>
                 )}

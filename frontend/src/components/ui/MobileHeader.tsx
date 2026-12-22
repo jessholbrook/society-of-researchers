@@ -3,17 +3,19 @@
 import { Lightbulb, Menu } from "lucide-react";
 
 interface MobileHeaderProps {
+  menuOpen: boolean;
   onMenuToggle: () => void;
 }
 
-export function MobileHeader({ onMenuToggle }: MobileHeaderProps) {
+export function MobileHeader({ menuOpen, onMenuToggle }: MobileHeaderProps) {
   return (
     <div className="sticky top-0 z-30 lg:hidden bg-background border-b border-border px-4 py-3">
       <div className="flex items-center gap-3">
         <button
           onClick={onMenuToggle}
-          className="p-1.5 -ml-1.5 text-muted-foreground hover:text-foreground transition-colors"
-          aria-label="Open menu"
+          className="p-2.5 -my-1 -ml-2.5 text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Menu"
+          aria-expanded={menuOpen}
         >
           <Menu className="size-5" />
         </button>

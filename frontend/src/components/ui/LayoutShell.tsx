@@ -16,7 +16,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen bg-background">
         <Sidebar isOpen={sidebarOpen} onClose={handleClose} />
         <main className="min-w-0 flex-1 lg:ml-60 min-h-screen">
-          <MobileHeader onMenuToggle={handleToggle} />
+          <MobileHeader menuOpen={sidebarOpen} onMenuToggle={handleToggle} />
           {children}
         </main>
       </div>

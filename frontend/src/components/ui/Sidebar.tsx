@@ -49,6 +49,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     return () => window.removeEventListener(PROJECT_RENAMED_EVENT, load);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnEscape = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen, onClose]);
+
   const toggleFolder = useCallback((folder: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -77,8 +84,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       <aside
         className={cn(
-          "fixed left-0 top-0 bottom-0 w-60 bg-sidebar text-sidebar-foreground flex flex-col z-50 border-r border-sidebar-border transition-transform duration-200 ease-in-out lg:translate-x-0",
-          isOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed left-0 top-0 bottom-0 w-60 bg-sidebar text-sidebar-foreground flex flex-col z-50 border-r border-sidebar-border transition-[translate,visibility] duration-200 ease-in-out lg:visible lg:translate-x-0",
+          isOpen ? "translate-x-0" : "invisible -translate-x-full"
         )}
       >
         <div className="px-5 py-5 border-b border-sidebar-border">
@@ -87,8 +94,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Lightbulb className="size-4 text-sidebar-primary-foreground" />
             </div>
             <div className="leading-tight">
-              <h1 className="text-sm font-semibold">Society of</h1>
-              <h1 className="text-sm font-semibold">Researchers</h1>
+              <span className="block text-sm font-semibold">Society of</span>
+              <span className="block text-sm font-semibold">Researchers</span>
             </div>
           </Link>
         </div>
@@ -110,7 +117,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
           {projects.length > 0 && (
             <div className="mt-6">
-              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/50 mb-2">
+              <p className="px-3 text-xs font-semibold text-muted-foreground mb-2">
                 Projects
               </p>
 
@@ -131,7 +138,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                       />
                       <Folder className="size-3.5" />
                       <span className="truncate">{folderName}</span>
-                      <span className="ml-auto text-[10px] text-sidebar-foreground/40">
+                      <span className="ml-auto text-xs text-muted-foreground">
                         {folderProjects.length}
                       </span>
                     </button>

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CitedText } from "./Cited";
 import { Section } from "./Section";
+import { SynthesisText, synthesisParagraphs } from "./SynthesisText";
 
 interface SynthesisProps {
   result: StageResult;
@@ -39,10 +40,27 @@ export function Synthesis({
       <Section title="Synthesis">
         <div className="space-y-4 rounded-lg bg-card p-4 ring-1 ring-foreground/10">
           <div className="space-y-2">
-            <Label htmlFor="synthesis">Your version</Label>
+            <Label htmlFor="notes">
+              Your take{" "}
+              <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <Textarea
+              id="notes"
+              autoFocus
+              aria-describedby="notes-help"
+              value={draft.notes}
+              onChange={(e) => onDraftChange({ ...draft, notes: e.target.value })}
+              placeholder="What do you make of this? What did the agents miss?"
+            />
+            <p id="notes-help" className="text-sm text-muted-foreground">
+              Shown at the top of this step under your name, and passed on to later steps
+              with the agents&apos; work.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="synthesis">The synthesis</Label>
             <Textarea
               id="synthesis"
-              autoFocus
               aria-describedby="synthesis-help"
               value={draft.text ?? override ?? aiText}
               onChange={(e) => onDraftChange({ ...draft, text: e.target.value })}
@@ -53,18 +71,6 @@ export function Synthesis({
               agents&apos; full outputs. Include anything they&apos;ll need, and keep tags like
               [S3] to keep a claim&apos;s source.
             </p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="notes">
-              Note for later stages{" "}
-              <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Textarea
-              id="notes"
-              value={draft.notes}
-              onChange={(e) => onDraftChange({ ...draft, notes: e.target.value })}
-              placeholder="What did the agents miss? What should the next stage focus on?"
-            />
           </div>
           {result.status === "approved" && (
             <p className="text-sm text-amber-800">
@@ -96,35 +102,25 @@ export function Synthesis({
             onClick={() => onDraftChange({ text: null, notes })}
           >
             <Pencil />
-            Edit or add a note
+            Edit
           </Button>
         )
       }
     >
       <div className="space-y-4 rounded-lg bg-card p-4 ring-1 ring-foreground/10">
         {override || aiText ? (
-          <p className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-relaxed">
-            <CitedText>{override ?? aiText}</CitedText>
-          </p>
+          <SynthesisText paragraphs={override ? [override] : synthesisParagraphs(aiText)} />
         ) : (
           <p className="text-sm text-muted-foreground">
             There&apos;s no AI synthesis for this run.{canEdit && " You can write your own."}
           </p>
-        )}
-        {notes && (
-          <div className="border-t pt-3 text-sm">
-            <p className="font-medium">{canEdit ? "Your" : "Researcher’s"} note for later stages</p>
-            <p className="mt-1 max-w-[72ch] whitespace-pre-wrap text-muted-foreground">
-              {notes}
-            </p>
-          </div>
         )}
         {override && aiText && (
           <details className="border-t pt-3 text-sm">
             <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
               Compare with the AI version
             </summary>
-            <p className="mt-2 max-w-[72ch] whitespace-pre-wrap leading-relaxed text-muted-foreground">
+            <p className="mt-2 max-w-[62ch] whitespace-pre-wrap leading-relaxed text-muted-foreground">
               <CitedText>{aiText}</CitedText>
             </p>
             {canEdit && (

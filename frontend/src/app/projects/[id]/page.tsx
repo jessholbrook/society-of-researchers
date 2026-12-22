@@ -10,12 +10,14 @@ import {
   Pencil,
   Play,
 } from "lucide-react";
+import { Conclusion, TopDisagreement } from "@/components/project/Conclusion";
 import { ProjectHeader } from "@/components/project/ProjectHeader";
 import { useAccess } from "@/lib/access";
 import { useProject } from "@/lib/project-context";
 import type { StageResult, StageStatus } from "@/lib/types";
 import { pipelineOf, type Stage } from "@/lib/stages";
-import { Button } from "@/components/ui/button";
+import { RESEARCHER } from "@/lib/site";
+import { Disclosure } from "@/components/stage/Section";
 import {
   Card,
   CardContent,
@@ -72,11 +74,12 @@ function StageRow({
 }) {
   const status: StageStatus = result?.status ?? "pending";
   const meta = STATUS_PILL[status];
-  const outputs = result?.agent_outputs?.length ?? 0;
   const completedOutputs =
     result?.agent_outputs?.filter((o) => o.status === "complete").length ?? 0;
-  const synthesis = result?.conflict_report?.synthesis;
-  const agreements = result?.conflict_report?.agreements?.length ?? 0;
+  // The human's own words first, wherever there are any.
+  const written =
+    result?.human_notes || result?.human_override || result?.conflict_report?.synthesis || "";
+  const summary = written.replace(/\s*\[S\d+\]/g, "");
   const disagreements = result?.conflict_report?.disagreements?.length ?? 0;
 
   return (
@@ -97,11 +100,11 @@ function StageRow({
           <p className="text-sm font-semibold">
             {stage.num}. {stage.name}
           </p>
-          <span className={cn("text-[10px] font-bold uppercase tracking-wider", meta.bg)}>
+          <span className={cn("text-xs font-medium", meta.bg)}>
             {meta.label}
           </span>
           {result?.human_override && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-800">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800">
               <Pencil className="size-3" />
               Edited
             </span>
@@ -110,29 +113,15 @@ function StageRow({
         <p className="text-xs text-muted-foreground mt-0.5">
           {stage.description}
         </p>
-        {(outputs > 0 || agreements > 0 || disagreements > 0) && (
-          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
-            {outputs > 0 && (
-              <span>
-                {completedOutputs}/{outputs} agent output
-                {outputs !== 1 ? "s" : ""}
-              </span>
-            )}
-            {agreements > 0 && (
-              <span className="text-emerald-700">
-                {agreements} agreement{agreements !== 1 ? "s" : ""}
-              </span>
-            )}
-            {disagreements > 0 && (
-              <span className="text-destructive/80">
-                {disagreements} tension{disagreements !== 1 ? "s" : ""}
-              </span>
-            )}
-          </div>
+        {summary && (
+          <p className="mt-2 line-clamp-2 max-w-[80ch] text-sm leading-relaxed text-foreground/80">
+            {result?.human_notes && <strong className="font-semibold">{RESEARCHER.name}: </strong>}
+            {summary}
+          </p>
         )}
-        {synthesis && (
-          <p className="text-xs text-foreground/80 mt-2 line-clamp-3 leading-relaxed">
-            {synthesis}
+        {disagreements > 0 && (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {completedOutputs} agents, {disagreements} disagreement{disagreements !== 1 ? "s" : ""}
           </p>
         )}
       </div>
@@ -157,47 +146,15 @@ export default function ProjectOverviewPage() {
     <div className="space-y-6">
       <ProjectHeader />
 
-      {project.state === "complete" && (
-        <Card className="border-primary/30 bg-primary/5">
-          <CardContent className="flex items-center justify-between gap-4 py-5">
-            <div>
-              <h2 className="text-base font-semibold mb-1">Research Complete</h2>
-              <p className="text-sm text-muted-foreground">
-                {!canEdit
-                  ? "Every step has been approved. Read what came out of it."
-                  : outputs
-                  ? "You've approved the findings. Make a report, brief, decision list or concepts."
-                  : "All 6 stages have been approved. View your final research report."}
-              </p>
-            </div>
-            <Button asChild size="lg">
-              <Link href={`/projects/${project.id}/report`}>
-                <FileText />
-                {!canEdit ? "Read the results" : outputs ? "Go to outputs" : "View report"}
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+      {project.state === "complete" && <Conclusion project={project} />}
 
-      {project.context && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Research Context</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
-              {project.context}
-            </p>
-          </CardContent>
-        </Card>
-      )}
+      <TopDisagreement project={project} />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Stage Activity</CardTitle>
+          <CardTitle className="font-semibold">How it got there</CardTitle>
           <CardDescription>
-            {approvedCount} of {stages.length} stages approved · click any stage to view details
+            {approvedCount} of {stages.length} steps approved by {canEdit ? "you" : RESEARCHER.name}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -228,6 +185,14 @@ export default function ProjectOverviewPage() {
           )}
         </CardContent>
       </Card>
+
+      {project.context && (
+        <Disclosure title="Background the agents were given">
+          <p className="max-w-[62ch] text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+            {project.context}
+          </p>
+        </Disclosure>
+      )}
     </div>
   );
 }

@@ -40,7 +40,7 @@ export function StageStepper({ project }: { project: Project }) {
 
   return (
     <nav aria-label="Stages">
-      <ol className={cn("grid gap-1.5", outputs ? "grid-cols-4" : "grid-cols-6")}>
+      <ol className={cn("grid gap-1.5", outputs ? "grid-cols-4" : "grid-cols-3 lg:grid-cols-6")}>
         {steps.map(({ num, name, status, href, note }) => {
           const isOpen = pathname === href;
           return (
@@ -50,7 +50,7 @@ export function StageStepper({ project }: { project: Project }) {
                 aria-current={isOpen ? "page" : undefined}
                 title={`${name}: ${note}`}
                 className={cn(
-                  "flex h-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs transition-colors lg:justify-start",
+                  "flex h-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-center text-xs transition-colors sm:flex-row sm:gap-2 sm:px-2 sm:text-left",
                   isOpen
                     ? "bg-card font-semibold text-foreground ring-1 ring-foreground/15"
                     : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
@@ -59,7 +59,7 @@ export function StageStepper({ project }: { project: Project }) {
                 <span
                   aria-hidden
                   className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                    "flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                     status === "approved" && "bg-emerald-600 text-white",
                     status === "complete" && "bg-blue-100 text-blue-800 ring-1 ring-blue-300",
                     status === "running" && "bg-amber-100 text-amber-800",
@@ -75,14 +75,7 @@ export function StageStepper({ project }: { project: Project }) {
                     num
                   )}
                 </span>
-                <span
-                  className={cn(
-                    "sr-only lg:not-sr-only lg:min-w-0 lg:leading-tight",
-                    outputs && "sm:not-sr-only"
-                  )}
-                >
-                  {name}
-                </span>
+                <span className="min-w-0 leading-tight">{name}</span>
                 <span className="sr-only">, {note}</span>
               </Link>
             </li>

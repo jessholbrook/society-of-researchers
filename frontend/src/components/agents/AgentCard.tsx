@@ -50,18 +50,18 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
   const { canEdit } = useAccess();
   return (
     <Card className={cn("transition-opacity", !agent.enabled && "opacity-60")}>
-      <CardContent className="space-y-3 py-4">
+      <CardContent className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-              <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
+              <h3 className="text-sm font-semibold">{agent.name}</h3>
               {agent.round === 2 && (
-                <Badge variant="secondary" className="text-[10px]">
+                <Badge variant="secondary">
                   Critic
                 </Badge>
               )}
             </div>
-            <p className="text-xs text-muted-foreground truncate">{agent.role}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{agent.role}</p>
           </div>
           {canEdit ? (
             <Toggle
@@ -73,12 +73,6 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
             !agent.enabled && <span className="text-xs text-muted-foreground">Off</span>
           )}
         </div>
-
-        {agent.perspective && (
-          <p className="text-xs text-muted-foreground line-clamp-2 italic">
-            &quot;{agent.perspective}&quot;
-          </p>
-        )}
 
         {canEdit && <div className="flex items-center gap-1 pt-2 border-t">
           <Button
