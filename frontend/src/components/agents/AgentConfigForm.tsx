@@ -17,14 +17,12 @@ import {
 
 interface AgentConfigFormProps {
   agent: AgentConfig | null;
-  availableAgents: AgentConfig[];
   onSave: (data: Partial<AgentConfig>) => void;
   onCancel: () => void;
 }
 
 export function AgentConfigForm({
   agent,
-  availableAgents,
   onSave,
   onCancel,
 }: AgentConfigFormProps) {
@@ -34,19 +32,9 @@ export function AgentConfigForm({
   const [systemPrompt, setSystemPrompt] = useState(agent?.system_prompt || "");
   const [temperature, setTemperature] = useState(agent?.temperature ?? 0.7);
   const [stage, setStage] = useState(agent?.stage ?? 1);
-  const [conflictPartners, setConflictPartners] = useState<string[]>(
-    agent?.conflict_partners || []
-  );
   const [saving, setSaving] = useState(false);
 
-  const otherAgents = availableAgents.filter((a) => a.id !== agent?.id);
   const isEditing = Boolean(agent && agent.id);
-
-  const handleTogglePartner = useCallback((agentId: string) => {
-    setConflictPartners((prev) =>
-      prev.includes(agentId) ? prev.filter((id) => id !== agentId) : [...prev, agentId]
-    );
-  }, []);
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
@@ -61,13 +49,12 @@ export function AgentConfigForm({
           system_prompt: systemPrompt.trim(),
           temperature,
           stage,
-          conflict_partners: conflictPartners,
         });
       } finally {
         setSaving(false);
       }
     },
-    [name, role, perspective, systemPrompt, temperature, stage, conflictPartners, onSave]
+    [name, role, perspective, systemPrompt, temperature, stage, onSave]
   );
 
   return (
@@ -75,7 +62,7 @@ export function AgentConfigForm({
       <DialogHeader>
         <DialogTitle>{isEditing ? "Edit Agent" : "Create Agent"}</DialogTitle>
         <DialogDescription>
-          Configure the persona, prompt, and conflict partners for this research agent.
+          Configure the persona and prompt for this research agent.
         </DialogDescription>
       </DialogHeader>
 
@@ -162,36 +149,6 @@ export function AgentConfigForm({
           ))}
         </select>
       </div>
-
-      {otherAgents.length > 0 && (
-        <div className="space-y-2">
-          <Label>Conflict Partners</Label>
-          <p className="text-xs text-muted-foreground">
-            Select agents whose outputs should be compared for conflicts with this agent.
-          </p>
-          <div className="space-y-1 max-h-40 overflow-y-auto border border-input rounded-md p-2">
-            {otherAgents.map((other) => (
-              <label
-                key={other.id}
-                className="flex items-center gap-2.5 p-1.5 rounded hover:bg-accent/50 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={conflictPartners.includes(other.id)}
-                  onChange={() => handleTogglePartner(other.id)}
-                  className="size-3.5 rounded border-input accent-primary"
-                />
-                <div className="flex-1 min-w-0 flex items-baseline gap-2">
-                  <span className="text-xs font-medium truncate">{other.name}</span>
-                  <span className="text-[10px] text-muted-foreground">
-                    Stage {other.stage}
-                  </span>
-                </div>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
 
       <DialogFooter>
         <Button

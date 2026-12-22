@@ -31,3 +31,5 @@ class ConflictReport(BaseModel):
     within_agent_contradictions: list[str] = Field(default_factory=list)
     evidence_chain_breaks: list[str] = Field(default_factory=list)
     synthesis: str = ""
+    # Set when the analysis itself failed, so a failure never reads as a finding.
+    error: str | None = None

@@ -39,13 +39,13 @@ Each stage runs every enabled agent in parallel (subject to a configurable Anthr
 | 5 | Communication | The Executive Briefer, The Detail Builder, The Visualizer, The Provocateur, The Decision Framer, The Revelation Writer |
 | 6 | Prototype & Intervention | The Solution Sketcher, The Feasibility Checker, The Experience Critic, The Experiment Designer, The Anti-Solution Auditor |
 
-33 default agents in total. Each has a distinct system prompt, a perspective, and an explicit list of "conflict partners" — other agents whose output it should be compared against in the debate view.
+33 default agents in total. Each has a distinct system prompt written to pull against at least one other agent on its panel.
 
 ## How it works
 
 ### 1. Create a project
 
-You start with a research question. Optional: add background context, file uploads, and a folder to group related projects.
+You start with a research question. Optional: add background context and a folder to group related projects. (Document upload is available in the iOS app only for now.)
 
 ![New project form](docs/screenshots/05-new-project.png)
 
@@ -55,27 +55,27 @@ Each stage card shows status, description, and live progress. The pipeline strip
 
 ![Project overview](docs/screenshots/02-project-overview.png)
 
-When you click **Run Stage**, agents start in waves (capped at 2 concurrent on the demo tier to stay under Anthropic's connection limit) and stream their outputs back as they complete.
+When you click **Run Stage**, agents start in waves (capped at 2 concurrent on the demo tier to stay under Anthropic's connection limit) and their outputs appear as each one completes. The run belongs to the server: you can close the tab or reload, and the page rejoins the run when you come back.
 
 ![Stage detail](docs/screenshots/03-stage-detail.png)
 
 ### 3. Review the debate
 
-After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and confidence), what tensions remain unresolved, and a synthesis paragraph. Agreements are styled green, disagreements destructive-red, and unresolved tensions amber.
+After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and confidence), what tensions remain unresolved, which claims have no source, which agents contradict themselves, and a synthesis paragraph. If the analysis fails or is cut off, the page says so. Agreements are styled green, disagreements destructive-red, and unresolved tensions amber.
 
 The debate view is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them.
 
 ### 4. Edit, override, or accept
 
-The **Human Override** tab on each stage lets you write your own synthesis or correct the agents' output entirely. Notes you leave are surfaced on subsequent stages. Approved overrides become the canonical text that downstream stages see.
+The **Human Override** tab on each stage lets you write your own synthesis or correct the agents' output entirely. Your version *replaces* the agents' outputs and synthesis in later stages and in the final report, and your notes go with it. (The report still lists where the agents disagreed, as a debate record.) Overrides survive a re-run, and approving a stage saves any unsaved text first.
 
 ### 5. Approve and advance
 
-Approving a stage locks its output and passes it as context to the next stage's agents. After all 6 stages are approved, the system generates a comprehensive markdown research report from the cumulative findings.
+Approving a stage locks its output and passes it as context to the next stage's agents. After all 6 stages are approved, the system generates a comprehensive markdown research report from the cumulative findings. The report is saved; it is only rewritten when you ask, and the page tells you if stages have changed since.
 
 ### Agent management
 
-Toggle agents on/off per project, edit their system prompts, change temperature and stage assignment, or create entirely new ones. Conflict-partner relationships are first-class and feed into the debate analysis.
+Toggle agents on/off per project, edit their system prompts, change temperature and stage assignment, or create entirely new ones.
 
 ![Agents page](docs/screenshots/04-agents.png)
 
@@ -97,6 +97,8 @@ npm run dev
 
 Open http://localhost:3000
 
+Backend tests (no API key needed): `cd backend && uv sync --extra dev && uv run pytest`
+
 The Next.js dev server proxies `/api/*` to `http://localhost:8000` automatically when `NEXT_PUBLIC_API_URL` is unset, so no extra config is needed for local dev.
 
 ## Configuration
@@ -110,6 +112,8 @@ Backend reads these from `backend/.env` (or env vars on the deployed host):
 | `AGENT_MODEL` | _(unset)_ | If set, overrides the per-agent stored model. Use `claude-haiku-4-5-20251001` for fast demos |
 | `AGENT_MAX_TOKENS` | `4096` | Cap on response length per agent run |
 | `AGENT_MAX_CONCURRENCY` | `3` | How many agent calls hit Anthropic at once. Lower this if you hit `429: concurrent connections` errors |
+| `APP_PASSWORD` | _(unset)_ | Shared password for the whole API. Unset means **no login**: anyone with the URL can read, delete, and spend your credits. The iOS app can't send a password yet |
+| `SHUTDOWN_GRACE_SECONDS` | `5` | How long in-flight stage runs get to finish when the server stops |
 | `DATABASE_PATH` | `./data/sor.db` | SQLite path |
 
 Demo-mode preset (set on the live Fly app):
@@ -133,7 +137,8 @@ flyctl deploy --remote-only
 ```
 
 Notes:
-- `min_machines_running = 1` in `fly.toml` keeps the box warm — important because Fly's autostop will kill in-flight SSE streams.
+- The machine sleeps when idle (`min_machines_running = 0`). `kill_timeout` and `SHUTDOWN_GRACE_SECONDS` in `fly.toml` give an in-flight run up to ~5 minutes to finish and save before a stop or deploy. Runs still going after that are lost.
+- To require a login: `flyctl secrets set APP_PASSWORD=...`. Use a long one; there is no rate limiting on guesses.
 - `ANTHROPIC_API_KEY` must be set as a Fly secret: `flyctl secrets set ANTHROPIC_API_KEY=sk-ant-...`
 - A 1 GB volume is mounted at `/data` for the SQLite DB.
 
@@ -150,7 +155,8 @@ A few things that took fighting with to get the pipeline reliable:
 - **SSE keepalive** — `EventSourceResponse(ping=10)` so intermediate proxies don't kill the stream during the silent 70–120s conflict-detection LLM call.
 - **Anthropic concurrency cap** — Anthropic enforces a per-tier "concurrent connections" limit separate from RPM/TPM. With 8 agents running `asyncio.gather`, that cap trips immediately on lower tiers. The orchestrator now uses an `asyncio.Semaphore` with `AGENT_MAX_CONCURRENCY=2` for the demo tier.
 - **Jittered retries with `Retry-After`** — the LLM client honors Anthropic's `retry-after` header on 429s and falls back to jittered exponential backoff. Without jitter, all retrying agents collide on the same wakeup tick and re-trip the limit.
-- **Frontend auto-recovery** — if the SSE stream drops without a `stage_complete` event, the client polls the persisted stage state for up to 90 seconds. If the backend has actually finished, it replays the missing events and the UI advances normally instead of showing a "connection closed" error.
+- **Runs outlive connections** — each stage run is a server-side task that records its events. If the SSE stream drops, the client rejoins with `?attach=true` and the server replays the run from the start. If the run ended in the meantime, the client loads the saved result.
+- **No silent truncation** — the debate analysis and report fail loudly if they hit their token limit, instead of being repaired into something plausible but incomplete.
 - **Direct frontend → backend** — `NEXT_PUBLIC_API_URL` points the browser straight at Fly. Going through a Vercel rewrite would have exposed the SSE stream to Vercel's serverless function timeout (30s), which kills any non-trivial stage run.
 
 ## Project structure
@@ -163,6 +169,8 @@ society-of-researchers/
 │   │   ├── main.py              # FastAPI app + lifespan
 │   │   ├── engine/
 │   │   │   ├── orchestrator.py  # Stage runner, semaphore, SSE events
+│   │   │   ├── runs.py          # Background runs that clients can leave and rejoin
+│   │   │   ├── context.py       # How overrides replace AI text downstream
 │   │   │   ├── llm_client.py    # Async Anthropic client w/ retries + jitter
 │   │   │   ├── conflict_detector.py
 │   │   │   └── defaults.py      # 33 default agent definitions

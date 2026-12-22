@@ -1,16 +1,22 @@
 from __future__ import annotations
 
+import logging
+
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .auth import require_password
 from .config import settings
 from .engine.llm_client import LLMClient
 from .engine.orchestrator import StageOrchestrator
+from .engine.runs import RunManager
 from .store.database import Database
 from .routes import projects, stages, agents, documents
+
+logger = logging.getLogger(__name__)
 
 # Module-level state accessible to routes
 app_state: dict = {}
@@ -28,6 +34,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app_state["db"] = db
     app_state["llm_client"] = llm_client
     app_state["orchestrator"] = orchestrator
+    app_state["runs"] = RunManager()
+    app_state["reports"] = {}
+
+    if not settings.app_password:
+        logger.warning("APP_PASSWORD is not set: anyone who can reach this API can use it.")
 
     # Seed default agents if none exist
     existing = await db.list_agents(project_id=None)
@@ -39,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     # Shutdown
+    await app_state["runs"].shutdown(settings.shutdown_grace_seconds)
     await llm_client.close()
 
 
@@ -57,11 +69,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(projects.router)
-app.include_router(stages.router)
-app.include_router(stages.report_router)
-app.include_router(agents.router)
-app.include_router(documents.router)
+protected = [Depends(require_password)]
+app.include_router(projects.router, dependencies=protected)
+app.include_router(stages.router, dependencies=protected)
+app.include_router(stages.report_router, dependencies=protected)
+app.include_router(agents.router, dependencies=protected)
+app.include_router(documents.router, dependencies=protected)
 
 
 @app.get("/api/health")

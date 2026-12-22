@@ -12,6 +12,7 @@ from json_repair import repair_json
 
 MAX_RETRIES = 5
 INITIAL_BACKOFF = 2.0  # seconds
+LONG_CALL_TIMEOUT = 600.0  # seconds, for calls that need a big output budget
 
 
 class LLMClient:
@@ -37,6 +38,7 @@ class LLMClient:
         temperature: float = 0.7,
         max_tokens: int = 4096,
         model: str | None = None,
+        require_complete: bool = False,
     ) -> str:
         """Send a single-turn completion request and return the text response.
 
@@ -46,6 +48,8 @@ class LLMClient:
             temperature: Sampling temperature (0.0 - 1.0).
             max_tokens: Maximum tokens in the response.
             model: Override the default model for this call.
+            require_complete: Raise if the response hit max_tokens, instead of
+                returning text that stops partway through.
 
         Returns:
             The assistant's text response.
@@ -64,9 +68,19 @@ class LLMClient:
         last_error: Exception | None = None
         for attempt in range(MAX_RETRIES):
             try:
-                response = await self._client.post("/v1/messages", json=payload)
+                response = await self._client.post(
+                    "/v1/messages",
+                    json=payload,
+                    timeout=httpx.Timeout(
+                        LONG_CALL_TIMEOUT if require_complete else 120.0, connect=10.0
+                    ),
+                )
                 response.raise_for_status()
                 data = response.json()
+                if require_complete and data.get("stop_reason") == "max_tokens":
+                    raise LLMError(
+                        f"The response was cut off at the {max_tokens}-token limit."
+                    )
                 return self._extract_text(data)
             except httpx.HTTPStatusError as exc:
                 last_error = exc
@@ -132,6 +146,9 @@ class LLMClient:
             temperature=temperature,
             max_tokens=max_tokens,
             model=model,
+            # A truncated response can be "repaired" into valid JSON that is
+            # silently missing whole sections, so refuse it outright.
+            require_complete=True,
         )
 
         text = raw.strip()

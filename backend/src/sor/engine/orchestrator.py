@@ -23,6 +23,7 @@ from ..models import (
 from ..config import settings
 from ..store.database import Database
 from .conflict_detector import detect_conflicts
+from .context import stage_findings
 from .llm_client import LLMClient, LLMError
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,9 @@ class StageOrchestrator:
             SSEEvent instances tracking progress through the stage.
         """
         enabled_agents = [a for a in agents if a.enabled]
+        # Known up front so a client that loses its connection can tell whether
+        # the saved result came from this run or an earlier one.
+        result_id = StageResult(project_id=project.id, stage_number=stage_number).id
 
         # --- STAGE_START ---
         yield SSEEvent(
@@ -61,6 +65,7 @@ class StageOrchestrator:
                 "project_id": project.id,
                 "stage_number": stage_number,
                 "agent_count": len(enabled_agents),
+                "stage_result_id": result_id,
             },
         )
 
@@ -106,11 +111,12 @@ class StageOrchestrator:
             async with sem:
                 return await self._run_single_agent(agent, user_message, project.id)
 
-        tasks = [_bounded_run(agent) for agent in enabled_agents]
-        agent_outputs: list[AgentOutput] = await asyncio.gather(*tasks)
-
-        # --- Yield AGENT_COMPLETE / AGENT_ERROR for each ---
-        for output in agent_outputs:
+        # --- Yield AGENT_COMPLETE / AGENT_ERROR as each one finishes ---
+        tasks = [asyncio.create_task(_bounded_run(agent)) for agent in enabled_agents]
+        agent_outputs: list[AgentOutput] = []
+        for finished in asyncio.as_completed(tasks):
+            output = await finished
+            agent_outputs.append(output)
             if output.status == "error":
                 yield SSEEvent(
                     type=SSEEventType.AGENT_ERROR,
@@ -128,9 +134,23 @@ class StageOrchestrator:
                     agent_name=output.agent_name,
                     data={
                         "stage": stage_number,
-                        "content_length": len(output.content),
+                        "content": output.content,
                     },
                 )
+
+        successful_outputs = [o for o in agent_outputs if o.status == "complete"]
+        if not successful_outputs:
+            # Save nothing: a failed re-run must not replace a good result.
+            yield SSEEvent(
+                type=SSEEventType.STAGE_COMPLETE,
+                data={
+                    "project_id": project.id,
+                    "stage_number": stage_number,
+                    "status": "error",
+                    "error": f"Every agent failed. First error: {agent_outputs[0].error}",
+                },
+            )
+            return
 
         # --- CONFLICT_START ---
         yield SSEEvent(
@@ -143,7 +163,6 @@ class StageOrchestrator:
         )
 
         # --- Run conflict detection ---
-        successful_outputs = [o for o in agent_outputs if o.status == "complete"]
         conflict_report = await detect_conflicts(
             agent_outputs=successful_outputs,
             llm_client=self._llm,
@@ -156,14 +175,13 @@ class StageOrchestrator:
             data={
                 "project_id": project.id,
                 "stage_number": stage_number,
-                "agreements": len(conflict_report.agreements),
-                "disagreements": len(conflict_report.disagreements),
-                "synthesis": conflict_report.synthesis,
+                **conflict_report.model_dump(),
             },
         )
 
         # --- Persist the stage result ---
         stage_result = StageResult(
+            id=result_id,
             project_id=project.id,
             stage_number=stage_number,
             status=StageStatus.COMPLETE,
@@ -244,8 +262,7 @@ class StageOrchestrator:
     def _build_prior_context(self, project: Project, current_stage: int) -> str:
         """Build context from previously approved stage results.
 
-        For each approved stage, uses the human_override text if present,
-        otherwise concatenates the agent outputs.
+        See stage_findings for how a researcher's override is applied.
 
         Args:
             project: The project containing stage results.
@@ -268,17 +285,7 @@ class StageOrchestrator:
         for sr in approved_results:
             parts.append(f"## Stage {sr.stage_number} (Approved)")
 
-            if sr.human_override:
-                parts.append(sr.human_override)
-            else:
-                for output in sr.agent_outputs:
-                    if output.status == "complete" and output.content:
-                        parts.append(f"### {output.agent_name}")
-                        parts.append(output.content)
-
-            if sr.conflict_report and sr.conflict_report.synthesis:
-                parts.append(f"\n**Synthesis:** {sr.conflict_report.synthesis}")
-
+            parts.append(stage_findings(sr))
             parts.append("")  # blank line separator
 
         return "\n".join(parts)

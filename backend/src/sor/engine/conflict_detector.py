@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import logging
 
+from pydantic import ValidationError
+
 from ..models import AgentOutput, ConflictReport
 from .llm_client import LLMClient, LLMError
 
 logger = logging.getLogger(__name__)
+
+# Room for a full report on the largest panel (8 agents).
+MAX_REPORT_TOKENS = 16000
 
 CONFLICT_DETECTION_PROMPT = """\
 You are an expert research conflict analyst. Your PRIMARY job is to surface \
@@ -122,16 +127,13 @@ async def detect_conflicts(
             system_prompt=CONFLICT_DETECTION_PROMPT,
             user_message=user_message,
             temperature=0.0,
+            max_tokens=MAX_REPORT_TOKENS,
         )
     except LLMError as exc:
         # If JSON parsing fails, log the details so the issue is debuggable,
         # then return a minimal report rather than crashing.
         logger.error("Conflict detection failed for stage %s: %s", stage, exc)
-        return ConflictReport(
-            stage=stage,
-            synthesis="Conflict detection failed: unable to parse LLM response.",
-            unresolved_tensions=["Automated conflict analysis was unsuccessful."],
-        )
+        return _failed_report(stage, str(exc))
 
     # Second pass: if no disagreements found and multiple agents, probe deeper
     disagreements = data.get("disagreements", [])
@@ -149,15 +151,23 @@ async def detect_conflicts(
         except LLMError:
             pass  # Keep first-pass results if second pass fails
 
-    return ConflictReport(
-        stage=stage,
-        agreements=data.get("agreements", []),
-        disagreements=disagreements,
-        unresolved_tensions=data.get("unresolved_tensions", []),
-        within_agent_contradictions=data.get("within_agent_contradictions", []),
-        evidence_chain_breaks=data.get("evidence_chain_breaks", []),
-        synthesis=data.get("synthesis", ""),
-    )
+    try:
+        return ConflictReport(
+            stage=stage,
+            agreements=data.get("agreements", []),
+            disagreements=disagreements,
+            unresolved_tensions=data.get("unresolved_tensions", []),
+            within_agent_contradictions=data.get("within_agent_contradictions", []),
+            evidence_chain_breaks=data.get("evidence_chain_breaks", []),
+            synthesis=data.get("synthesis", ""),
+        )
+    except ValidationError as exc:
+        logger.error("Conflict report for stage %s was malformed: %s", stage, exc)
+        return _failed_report(stage, "The analysis came back in an unexpected format.")
+
+
+def _failed_report(stage: int, reason: str) -> ConflictReport:
+    return ConflictReport(stage=stage, error=reason.split("\n")[0])
 
 
 DISAGREEMENT_PROBE_PROMPT = """\
@@ -204,6 +214,7 @@ async def _probe_for_disagreements(
             system_prompt=DISAGREEMENT_PROBE_PROMPT,
             user_message=user_message,
             temperature=0.2,  # Slightly creative to find subtle differences
+            max_tokens=MAX_REPORT_TOKENS,
         )
     except LLMError:
         return None

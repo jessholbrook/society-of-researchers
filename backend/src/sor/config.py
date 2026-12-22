@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     agent_max_tokens: int = 4096
     agent_max_concurrency: int = 3
 
+    # Shared password for the whole API. Leave unset to run without a login.
+    app_password: str = ""
+
+    # How long to let in-flight stage runs finish when the server is stopping.
+    shutdown_grace_seconds: float = 5
+
     cors_origins: list[str] = ["*"]
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}

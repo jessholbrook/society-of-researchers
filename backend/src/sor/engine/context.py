@@ -1,0 +1,30 @@
+"""What a finished stage contributes to later stages and to the final report.
+
+One rule lives here: if the researcher wrote their own version of a stage,
+that text replaces the AI's outputs and synthesis. Nothing downstream should
+see the version they overrode presented as a finding.
+"""
+
+from __future__ import annotations
+
+from ..models import StageResult
+
+
+def stage_findings(sr: StageResult) -> str:
+    parts: list[str] = []
+
+    if sr.human_override:
+        parts.append("### Researcher's version (authoritative)")
+        parts.append(sr.human_override)
+    else:
+        for output in sr.agent_outputs:
+            if output.status == "complete" and output.content:
+                parts.append(f"### {output.agent_name}")
+                parts.append(output.content)
+        if sr.conflict_report and sr.conflict_report.synthesis:
+            parts.append(f"### Synthesis\n{sr.conflict_report.synthesis}")
+
+    if sr.human_notes:
+        parts.append(f"### Researcher's notes\n{sr.human_notes}")
+
+    return "\n\n".join(parts)

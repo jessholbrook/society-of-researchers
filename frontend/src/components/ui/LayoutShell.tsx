@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { Sidebar } from "./Sidebar";
 import { MobileHeader } from "./MobileHeader";
+import { PasswordGate } from "./PasswordGate";
 
 export function LayoutShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -11,12 +12,14 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
   const handleToggle = useCallback(() => setSidebarOpen((prev) => !prev), []);
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <Sidebar isOpen={sidebarOpen} onClose={handleClose} />
-      <main className="flex-1 lg:ml-60 min-h-screen">
-        <MobileHeader onMenuToggle={handleToggle} />
-        {children}
-      </main>
-    </div>
+    <PasswordGate>
+      <div className="flex min-h-screen bg-background">
+        <Sidebar isOpen={sidebarOpen} onClose={handleClose} />
+        <main className="flex-1 lg:ml-60 min-h-screen">
+          <MobileHeader onMenuToggle={handleToggle} />
+          {children}
+        </main>
+      </div>
+    </PasswordGate>
   );
 }

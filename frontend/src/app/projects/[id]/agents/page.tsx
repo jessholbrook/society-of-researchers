@@ -211,7 +211,6 @@ export default function AgentsPage() {
                   } as AgentConfig)
                 : null
             }
-            availableAgents={agents}
             onSave={handleSave}
             onCancel={handleCancel}
           />

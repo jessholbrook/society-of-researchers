@@ -57,7 +57,10 @@ export interface ConflictReport {
   agreements: AgreementPoint[];
   disagreements: DisagreementPoint[];
   unresolved_tensions: string[];
+  within_agent_contradictions: string[];
+  evidence_chain_breaks: string[];
   synthesis: string;
+  error: string | null;
 }
 
 export type StageStatus = "pending" | "running" | "complete" | "approved" | "skipped";
@@ -73,6 +76,12 @@ export interface StageResult {
   human_notes: string;
   approved_at: string | null;
   created_at: string;
+}
+
+export interface SavedReport {
+  report: string | null;
+  generated_at: string | null;
+  stale: boolean;
 }
 
 export type ProjectState = "draft" | "in_progress" | "complete";

@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Check,
-  CircleAlert,
   FileText,
   Loader2,
   MessageSquare,
@@ -13,17 +12,12 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { runStageSSE } from "@/lib/sse";
-import type { Project, StageResult } from "@/lib/types";
+import type { StageResult } from "@/lib/types";
 import { STAGE_NAMES, STAGE_DESCRIPTIONS } from "@/lib/types";
 import { AgentOutputCard } from "@/components/stage/AgentOutputCard";
 import { DebateView } from "@/components/stage/DebateView";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -44,30 +38,31 @@ export default function StageDetailPage() {
   const projectId = params.id as string;
   const stageNum = Number(params.stageNum);
 
-  const [, setProject] = useState<Project | null>(null);
   const [stageResult, setStageResult] = useState<StageResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("outputs");
   const [isRunning, setIsRunning] = useState(false);
   const [streamingAgents, setStreamingAgents] = useState<Set<string>>(new Set());
-  const [overrideContent, setOverrideContent] = useState("");
-  const [overrideNotes, setOverrideNotes] = useState("");
+  // null means "not edited": show whatever is saved.
+  const [draftContent, setDraftContent] = useState<string | null>(null);
+  const [draftNotes, setDraftNotes] = useState<string | null>(null);
   const [savingOverride, setSavingOverride] = useState(false);
   const [approving, setApproving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const savedContent = stageResult?.human_override ?? "";
+  const savedNotes = stageResult?.human_notes ?? "";
+  const overrideContent = draftContent ?? savedContent;
+  const overrideNotes = draftNotes ?? savedNotes;
+  const hasUnsavedOverride =
+    overrideContent.trim() !== savedContent || overrideNotes.trim() !== savedNotes;
   const cleanupRef = useRef<(() => void) | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
-      const [projectData, stageData] = await Promise.all([
-        api.getProject(projectId),
-        api.getStageResult(projectId, stageNum),
-      ]);
-      setProject(projectData);
+      const stageData = await api.getStageResult(projectId, stageNum);
       setStageResult(stageData);
-      if (stageData?.human_override) setOverrideContent(stageData.human_override);
-      if (stageData?.human_notes) setOverrideNotes(stageData.human_notes);
       setError(null);
+      return stageData;
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load stage";
       setError(message);
@@ -76,55 +71,52 @@ export default function StageDetailPage() {
     }
   }, [projectId, stageNum]);
 
-  useEffect(() => {
-    fetchData();
-    return () => {
-      cleanupRef.current?.();
-    };
-  }, [fetchData]);
-
-  const handleRunStage = useCallback(() => {
+  const followRun = useCallback((attach: boolean) => {
+    cleanupRef.current?.();
     setIsRunning(true);
     setError(null);
     setStreamingAgents(new Set());
 
     const cleanup = runStageSSE(projectId, stageNum, {
+      // Also fires when we rejoin a run and its events replay from the start.
+      onStageStart: () => {
+        setStreamingAgents(new Set());
+        setStageResult((prev) => ({
+          id: "",
+          project_id: projectId,
+          stage_number: stageNum,
+          approved_at: null,
+          created_at: new Date().toISOString(),
+          human_override: prev?.human_override ?? null,
+          human_notes: prev?.human_notes ?? "",
+          status: "running",
+          agent_outputs: [],
+          conflict_report: null,
+        }));
+      },
       onAgentStart: (data) => {
         setStreamingAgents((prev) => new Set(prev).add(data.agent_id));
-        setStageResult((prev) => {
-          const newOutput = {
-            id: data.agent_id,
-            agent_id: data.agent_id,
-            agent_name: data.agent_name,
-            stage: stageNum,
-            project_id: projectId,
-            content: "",
-            claims: [],
-            status: "running" as const,
-            error: null,
-            created_at: new Date().toISOString(),
-          };
-          if (!prev) {
-            return {
-              id: "",
-              project_id: projectId,
-              stage_number: stageNum,
-              status: "running",
-              agent_outputs: [newOutput],
-              conflict_report: null,
-              human_override: null,
-              human_notes: "",
-              approved_at: null,
-              created_at: new Date().toISOString(),
-            };
-          }
-          if (prev.agent_outputs.some((o) => o.agent_id === data.agent_id)) return prev;
-          return {
-            ...prev,
-            status: "running",
-            agent_outputs: [...prev.agent_outputs, newOutput],
-          };
-        });
+        setStageResult(
+          (prev) =>
+            prev && {
+              ...prev,
+              agent_outputs: [
+                ...prev.agent_outputs,
+                {
+                  id: data.agent_id,
+                  agent_id: data.agent_id,
+                  agent_name: data.agent_name,
+                  stage: stageNum,
+                  project_id: projectId,
+                  content: "",
+                  claims: [],
+                  status: "running",
+                  error: null,
+                  created_at: new Date().toISOString(),
+                },
+              ],
+            }
+        );
       },
       onAgentComplete: (data) => {
         setStreamingAgents((prev) => {
@@ -140,8 +132,7 @@ export default function StageDetailPage() {
               o.agent_id === data.agent_id
                 ? {
                     ...o,
-                    content: data.content || o.content,
-                    claims: data.claims || o.claims,
+                    content: data.content,
                     status: "complete" as const,
                   }
                 : o
@@ -161,13 +152,12 @@ export default function StageDetailPage() {
             ...prev,
             agent_outputs: prev.agent_outputs.map((o) =>
               o.agent_id === data.agent_id
-                ? { ...o, status: "error" as const, error: data.error || "Unknown error" }
+                ? { ...o, status: "error" as const, error: data.error }
                 : o
             ),
           };
         });
       },
-      onConflictStart: () => {},
       onConflictComplete: (data) => {
         setStageResult((prev) => (prev ? { ...prev, conflict_report: data } : prev));
         setActiveTab("debate");
@@ -177,33 +167,65 @@ export default function StageDetailPage() {
         setStreamingAgents(new Set());
         fetchData();
       },
-      onError: (err) => {
+      onError: async (err) => {
         setIsRunning(false);
         setStreamingAgents(new Set());
+        await fetchData(); // back to the last saved result
         setError(err.message);
       },
-    });
+    }, { attach });
 
     cleanupRef.current = cleanup;
   }, [projectId, stageNum, fetchData]);
 
+  // Load the stage, and pick up a run that is already in progress.
+  useEffect(() => {
+    let cancelled = false;
+    fetchData().then((data) => {
+      if (!cancelled && data?.status === "running") followRun(true);
+    });
+    return () => {
+      cancelled = true;
+      cleanupRef.current?.();
+    };
+  }, [fetchData, followRun]);
+
+  // Warn before a reload or closed tab throws away unsaved text.
+  useEffect(() => {
+    if (!hasUnsavedOverride) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedOverride]);
+
   const handleSaveOverride = useCallback(async () => {
-    if (!overrideContent.trim()) return;
     setSavingOverride(true);
     try {
       await api.saveOverride(projectId, stageNum, overrideContent, overrideNotes);
-      await fetchData();
+      setStageResult(
+        (prev) =>
+          prev && {
+            ...prev,
+            human_override: overrideContent.trim() || null,
+            human_notes: overrideNotes.trim(),
+          }
+      );
+      setDraftContent(null);
+      setDraftNotes(null);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to save override";
       setError(message);
     } finally {
       setSavingOverride(false);
     }
-  }, [projectId, stageNum, overrideContent, overrideNotes, fetchData]);
+  }, [projectId, stageNum, overrideContent, overrideNotes]);
 
   const handleApprove = useCallback(async () => {
     setApproving(true);
     try {
+      if (hasUnsavedOverride) {
+        await api.saveOverride(projectId, stageNum, overrideContent, overrideNotes);
+      }
       const result = await api.approveStage(projectId, stageNum);
       if (result.complete) router.push(`/projects/${projectId}/report`);
       else if (result.next_stage)
@@ -214,7 +236,7 @@ export default function StageDetailPage() {
       setError(message);
       setApproving(false);
     }
-  }, [projectId, stageNum, router]);
+  }, [projectId, stageNum, router, hasUnsavedOverride, overrideContent, overrideNotes]);
 
   if (loading) {
     return (
@@ -230,7 +252,7 @@ export default function StageDetailPage() {
   const stageStatus = stageResult?.status || "pending";
   const agentOutputs = stageResult?.agent_outputs || [];
   const conflictReport = stageResult?.conflict_report;
-  const canRun = stageStatus === "pending" || stageStatus === "complete";
+  const canRun = isRunning || stageStatus === "pending" || stageStatus === "complete";
   const canApprove = stageStatus === "complete" && !isRunning;
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -262,7 +284,7 @@ export default function StageDetailPage() {
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {canRun && (
-              <Button onClick={handleRunStage} disabled={isRunning} size="lg">
+              <Button onClick={() => followRun(false)} disabled={isRunning} size="lg">
                 {isRunning ? (
                   <>
                     <Loader2 className="animate-spin" />
@@ -271,7 +293,7 @@ export default function StageDetailPage() {
                 ) : (
                   <>
                     <Play />
-                    Run Stage
+                    {stageStatus === "complete" ? "Run Again" : "Run Stage"}
                   </>
                 )}
               </Button>
@@ -371,13 +393,13 @@ export default function StageDetailPage() {
               <div className="space-y-2">
                 <Label htmlFor="override-content">Override Content</Label>
                 <p className="text-xs text-muted-foreground">
-                  Provide your own synthesis or corrections to the agent outputs. This
-                  will be used as the authoritative output for this stage.
+                  Your version replaces the agents&apos; outputs and synthesis in every later
+                  stage and in the final report. It is kept if you run this stage again.
                 </p>
                 <Textarea
                   id="override-content"
                   value={overrideContent}
-                  onChange={(e) => setOverrideContent(e.target.value)}
+                  onChange={(e) => setDraftContent(e.target.value)}
                   placeholder="Write your override content here…"
                   rows={10}
                   className="font-mono leading-relaxed"
@@ -393,23 +415,27 @@ export default function StageDetailPage() {
                 <Textarea
                   id="override-notes"
                   value={overrideNotes}
-                  onChange={(e) => setOverrideNotes(e.target.value)}
+                  onChange={(e) => setDraftNotes(e.target.value)}
                   placeholder="Why are you overriding? What did the agents miss?"
                   rows={3}
                 />
               </div>
               <Button
                 onClick={handleSaveOverride}
-                disabled={!overrideContent.trim() || savingOverride}
+                disabled={!hasUnsavedOverride || savingOverride || !stageResult || isRunning}
                 size="lg"
               >
                 {savingOverride && <Loader2 className="animate-spin" />}
                 {savingOverride ? "Saving…" : "Save Override"}
               </Button>
-              {stageResult?.human_override && (
-                <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                  Override saved. This will be used as the stage output.
-                </p>
+              {hasUnsavedOverride ? (
+                <p className="text-xs text-amber-800">Unsaved changes.</p>
+              ) : (
+                savedContent && (
+                  <p className="text-xs text-emerald-700">
+                    Saved. This will be used as the stage output.
+                  </p>
+                )
               )}
             </div>
           )}
@@ -427,6 +453,7 @@ export default function StageDetailPage() {
                 {stageNum === 6
                   ? "Approve the final stage to generate a comprehensive research report."
                   : "Approve this stage to lock results and move to the next stage."}
+                {hasUnsavedOverride && " Your unsaved override will be saved first."}
               </p>
             </div>
             <Button onClick={handleApprove} disabled={approving} size="lg">

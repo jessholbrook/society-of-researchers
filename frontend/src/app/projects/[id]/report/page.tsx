@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,7 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { Project } from "@/lib/types";
+import type { Project, SavedReport } from "@/lib/types";
 import { STAGE_NAMES } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,36 +25,45 @@ export default function ReportPage() {
   const projectId = params.id as string;
 
   const [project, setProject] = useState<Project | null>(null);
-  const [report, setReport] = useState<string | null>(null);
+  const [report, setReport] = useState<SavedReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const startedRef = useRef(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .getProject(projectId)
-      .then(setProject)
-      .catch((err) => setError(err.message));
-  }, [projectId]);
 
   const generateReport = useCallback(async () => {
     setGenerating(true);
     setError(null);
     try {
-      const result = await api.generateReport(projectId);
-      setReport(result.report);
+      setReport(await api.generateReport(projectId));
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to generate report";
-      setError(message);
+      setError(err instanceof Error ? err.message : "Failed to generate report");
     } finally {
       setGenerating(false);
-      setLoading(false);
     }
   }, [projectId]);
 
+  // Show the saved report. Only write one unprompted the first time a finished
+  // project is opened; after that it takes a click.
   useEffect(() => {
-    generateReport();
-  }, [generateReport]);
+    if (startedRef.current) return;
+    startedRef.current = true;
+    (async () => {
+      try {
+        const [projectData, saved] = await Promise.all([
+          api.getProject(projectId),
+          api.getReport(projectId),
+        ]);
+        setProject(projectData);
+        setLoading(false);
+        if (saved.report) setReport(saved);
+        else if (projectData.state === "complete") await generateReport();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to load report");
+        setLoading(false);
+      }
+    })();
+  }, [projectId, generateReport]);
 
   const totalAgents =
     project?.stage_results.reduce(
@@ -202,7 +213,7 @@ export default function ReportPage() {
             <CircleAlert className="size-5 text-destructive flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-destructive">
-                Report generation failed
+                Something went wrong with this report
               </p>
               <p className="text-sm text-destructive/80 mt-0.5">{error}</p>
             </div>
@@ -210,7 +221,32 @@ export default function ReportPage() {
         </Card>
       )}
 
-      {(loading || generating) && !report && (
+      {!loading && !generating && !report && project && (
+        <Card>
+          <CardContent className="text-center py-16 space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {approvedStages < 6
+                ? `No report yet. ${approvedStages} of 6 stages are approved, so a report now would be partial.`
+                : "No report yet."}
+            </p>
+            <Button onClick={generateReport} size="lg" disabled={totalAgents === 0}>
+              <FileText />
+              Generate Report
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {report?.stale && !generating && (
+        <Card className="border-amber-200 bg-amber-50">
+          <CardContent className="py-3 text-sm text-amber-900">
+            Stages have changed since this report was written. Regenerate it to include
+            the changes.
+          </CardContent>
+        </Card>
+      )}
+
+      {generating && !report && (
         <Card>
           <CardContent className="text-center py-16">
             <div className="relative size-16 mx-auto mb-6">
@@ -224,8 +260,7 @@ export default function ReportPage() {
               Generating Research Report
             </p>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              Synthesizing findings from {totalAgents} agent outputs across all 6
-              stages…
+              Synthesizing findings from {totalAgents} agent outputs…
             </p>
             <div className="flex justify-center gap-1 mt-6">
               {[0, 1, 2].map((i) => (
@@ -240,7 +275,7 @@ export default function ReportPage() {
         </Card>
       )}
 
-      {report && (
+      {report?.report && (
         <Card className="overflow-hidden p-0">
           <div className="px-6 lg:px-10 pt-8 pb-6 border-b">
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -249,7 +284,7 @@ export default function ReportPage() {
               <span>Multi-Agent Research Report</span>
               <span className="size-1 rounded-full bg-muted-foreground/40" />
               <span>
-                {new Date().toLocaleDateString("en-US", {
+                {new Date(report.generated_at ?? "").toLocaleDateString("en-US", {
                   year: "numeric",
                   month: "long",
                   day: "numeric",
@@ -259,10 +294,9 @@ export default function ReportPage() {
           </div>
 
           <div className="px-6 lg:px-10 py-10">
-            <div
-              className="report-content"
-              dangerouslySetInnerHTML={{ __html: markdownToHtml(report) }}
-            />
+            <div className="report-content">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{report.report}</ReactMarkdown>
+            </div>
           </div>
 
           <div className="px-6 lg:px-10 py-5 border-t bg-muted/30">
@@ -427,6 +461,20 @@ export default function ReportPage() {
           margin-bottom: 0;
         }
 
+        .report-content table {
+          display: block;
+          overflow-x: auto;
+          border-collapse: collapse;
+          margin: 1.25rem 0;
+          font-size: 0.875rem;
+        }
+        .report-content th,
+        .report-content td {
+          border: 1px solid var(--border);
+          padding: 0.5rem 0.75rem;
+          text-align: left;
+        }
+
         .report-content code {
           background: var(--muted);
           padding: 0.15em 0.4em;
@@ -438,84 +486,4 @@ export default function ReportPage() {
       `}</style>
     </div>
   );
-}
-
-function markdownToHtml(md: string): string {
-  const lines = md.split("\n");
-  const html: string[] = [];
-  let listType: "ul" | "ol" | null = null;
-
-  function closeList() {
-    if (listType) {
-      html.push(`</${listType}>`);
-      listType = null;
-    }
-  }
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    if (!trimmed) {
-      closeList();
-      continue;
-    }
-
-    if (/^[-*_]{3,}$/.test(trimmed)) {
-      closeList();
-      html.push("<hr />");
-      continue;
-    }
-
-    const headerMatch = trimmed.match(/^(#{1,3})\s+(.*)$/);
-    if (headerMatch) {
-      closeList();
-      const level = headerMatch[1].length;
-      html.push(`<h${level}>${inlineFormat(headerMatch[2])}</h${level}>`);
-      continue;
-    }
-
-    if (trimmed.startsWith("> ")) {
-      closeList();
-      html.push(`<blockquote><p>${inlineFormat(trimmed.slice(2))}</p></blockquote>`);
-      continue;
-    }
-
-    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-      if (listType !== "ul") {
-        closeList();
-        html.push("<ul>");
-        listType = "ul";
-      }
-      html.push(`<li>${inlineFormat(trimmed.slice(2))}</li>`);
-      continue;
-    }
-
-    const numMatch = trimmed.match(/^\d+\.\s+(.*)$/);
-    if (numMatch) {
-      if (listType !== "ol") {
-        closeList();
-        html.push("<ol>");
-        listType = "ol";
-      }
-      html.push(`<li>${inlineFormat(numMatch[1])}</li>`);
-      continue;
-    }
-
-    closeList();
-    html.push(`<p>${inlineFormat(trimmed)}</p>`);
-  }
-
-  closeList();
-  return html.join("\n");
-}
-
-function inlineFormat(text: string): string {
-  return text
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "<em>$1</em>")
-    .replace(/`(.+?)`/g, "<code>$1</code>")
-    .replace(
-      /\[([^\]]+)\]\(([^)]+)\)/g,
-      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-    );
 }

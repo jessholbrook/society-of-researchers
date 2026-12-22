@@ -100,6 +100,17 @@ class Database:
             if "folder" not in columns:
                 await db.execute("ALTER TABLE projects ADD COLUMN folder TEXT DEFAULT ''")
 
+            # Migrate: persisted reports. `revision` counts changes to stage
+            # content; a report is out of date once it no longer matches.
+            for column, definition in {
+                "report": "TEXT DEFAULT NULL",
+                "report_generated_at": "TEXT DEFAULT NULL",
+                "report_revision": "INTEGER DEFAULT NULL",
+                "revision": "INTEGER NOT NULL DEFAULT 0",
+            }.items():
+                if column not in columns:
+                    await db.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
+
             # Migrate: seed new surprise-focused agents if missing
             cursor = await db.execute(
                 "SELECT id FROM agents WHERE id = 'assumption-breaker' AND project_id IS NULL"
@@ -283,8 +294,18 @@ class Database:
             return sr
 
     async def save_stage_result(self, sr: StageResult) -> None:
+        """Save a stage run. The researcher's own text survives a re-run."""
         conflict_json = sr.conflict_report.model_dump_json() if sr.conflict_report else None
         async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT human_override, human_notes FROM stage_results "
+                "WHERE project_id = ? AND stage_number = ?",
+                (sr.project_id, sr.stage_number),
+            )
+            previous = await cursor.fetchone()
+            if previous:
+                sr.human_override, sr.human_notes = previous[0], previous[1] or ""
             await db.execute(
                 "INSERT OR REPLACE INTO stage_results "
                 "(id, project_id, stage_number, status, conflict_report, human_override, human_notes, approved_at, created_at) "
@@ -301,6 +322,7 @@ class Database:
                      out.content, json.dumps([c.model_dump() for c in out.claims]),
                      out.status, out.error, out.created_at),
                 )
+            await self._bump_revision(db, sr.project_id)
             await db.commit()
 
     async def update_stage_result(self, project_id: str, stage_number: int, **fields: object) -> None:
@@ -312,7 +334,43 @@ class Database:
             await db.execute(
                 f"UPDATE stage_results SET {sets} WHERE project_id = ? AND stage_number = ?", vals
             )
+            await self._bump_revision(db, project_id)
             await db.commit()
+
+    @staticmethod
+    async def _bump_revision(db: aiosqlite.Connection, project_id: str) -> None:
+        await db.execute("UPDATE projects SET revision = revision + 1 WHERE id = ?", (project_id,))
+
+    # --- Reports ---
+
+    async def get_revision(self, project_id: str) -> int:
+        async with self._connect() as db:
+            cursor = await db.execute("SELECT revision FROM projects WHERE id = ?", (project_id,))
+            row = await cursor.fetchone()
+            return row[0] if row else 0
+
+    async def save_report(
+        self, project_id: str, report: str, generated_at: str, revision: int
+    ) -> None:
+        async with self._connect() as db:
+            await db.execute(
+                "UPDATE projects SET report = ?, report_generated_at = ?, report_revision = ? "
+                "WHERE id = ?",
+                (report, generated_at, revision, project_id),
+            )
+            await db.commit()
+
+    async def get_report(self, project_id: str) -> dict | None:
+        async with self._connect() as db:
+            cursor = await db.execute(
+                "SELECT report, report_generated_at, report_revision != revision "
+                "FROM projects WHERE id = ? AND report IS NOT NULL",
+                (project_id,),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return {"report": row[0], "generated_at": row[1], "stale": bool(row[2])}
 
     # --- Agents ---
 

@@ -81,25 +81,6 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
           <span>{agent.model}</span>
         </div>
 
-        {agent.conflict_partners.length > 0 && (
-          <div>
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
-              Conflict Partners
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {agent.conflict_partners.map((partner) => (
-                <Badge
-                  key={partner}
-                  variant="outline"
-                  className="bg-destructive/10 text-destructive border-destructive/30 text-[10px]"
-                >
-                  {partner}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="flex items-center gap-1 pt-2 border-t">
           <Button
             type="button"

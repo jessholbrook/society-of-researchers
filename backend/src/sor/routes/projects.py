@@ -50,6 +50,8 @@ async def get_project(project_id: str) -> Project:
     project = await db.get_project(project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    from ..main import app_state
+    project.stage_results = app_state["runs"].overlay(project_id, project.stage_results)
     return project
 
 

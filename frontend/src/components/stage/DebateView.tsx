@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, FileText, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, SearchX, Undo2, X } from "lucide-react";
 import type { ConflictReport } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,16 +34,71 @@ function SectionHeader({
   );
 }
 
+function WarningList({
+  icon,
+  title,
+  items,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  items: string[];
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <SectionHeader
+        icon={icon}
+        iconClass="bg-amber-100"
+        title={`${title} (${items.length})`}
+      />
+      <Card className="border-amber-200">
+        <CardContent className="py-4">
+          <ul className="space-y-2">
+            {items.map((item, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="size-1.5 rounded-full bg-amber-500 mt-1.5 flex-shrink-0" />
+                <p className="text-sm text-foreground/80 leading-relaxed">{item}</p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export function DebateView({ report }: DebateViewProps) {
   const agreements = report.agreements ?? [];
   const disagreements = report.disagreements ?? [];
   const tensions = report.unresolved_tensions ?? [];
 
+  const contradictions = report.within_agent_contradictions ?? [];
+  const unsourced = report.evidence_chain_breaks ?? [];
+
   const hasAgreements = agreements.length > 0;
   const hasDisagreements = disagreements.length > 0;
   const hasTensions = tensions.length > 0;
 
-  if (!hasAgreements && !hasDisagreements && !hasTensions && !report.synthesis) {
+  if (report.error) {
+    return (
+      <div role="alert" className="text-center py-12 space-y-1">
+        <p className="text-sm font-medium text-destructive">The debate analysis failed</p>
+        <p className="text-sm text-muted-foreground">{report.error}</p>
+        <p className="text-sm text-muted-foreground">
+          The agent outputs are saved. Run the stage again to retry the analysis.
+        </p>
+      </div>
+    );
+  }
+
+  if (
+    !hasAgreements &&
+    !hasDisagreements &&
+    !hasTensions &&
+    contradictions.length === 0 &&
+    unsourced.length === 0 &&
+    !report.synthesis
+  ) {
     return (
       <div className="text-center py-12">
         <p className="text-sm text-muted-foreground">
@@ -157,29 +212,21 @@ export function DebateView({ report }: DebateViewProps) {
         </section>
       )}
 
-      {hasTensions && (
-        <section>
-          <SectionHeader
-            icon={<AlertTriangle className="size-3 text-amber-700" />}
-            iconClass="bg-amber-100"
-            title={`Unresolved Tensions (${tensions.length})`}
-          />
-          <Card className="border-amber-200">
-            <CardContent className="py-4">
-              <ul className="space-y-2">
-                {tensions.map((tension, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="size-1.5 rounded-full bg-amber-500 mt-1.5 flex-shrink-0" />
-                    <p className="text-sm text-foreground/80 leading-relaxed">
-                      {tension}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </section>
-      )}
+      <WarningList
+        icon={<SearchX className="size-3 text-amber-700" />}
+        title="Claims Without a Source"
+        items={unsourced}
+      />
+      <WarningList
+        icon={<Undo2 className="size-3 text-amber-700" />}
+        title="Agents Contradicting Themselves"
+        items={contradictions}
+      />
+      <WarningList
+        icon={<AlertTriangle className="size-3 text-amber-700" />}
+        title="Unresolved Tensions"
+        items={tensions}
+      />
 
       {report.synthesis && (
         <section>
