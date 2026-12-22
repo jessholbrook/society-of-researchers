@@ -20,9 +20,9 @@ logger = logging.getLogger(__name__)
 MAX_REPORT_TOKENS = 16000
 
 CONFLICT_DETECTION_PROMPT = """\
-You are an expert research conflict analyst. Your PRIMARY job is to surface \
-disagreements, tensions, and contradictions between research agents. Agreement \
-is expected — disagreement is where the real insight lives.
+You are an expert research conflict analyst. A human researcher relies on you to see where a \
+panel of research agents really agrees, where it really disagrees, and what doesn't hold up. \
+Both mistakes are costly: hiding a real disagreement, and inventing one.
 
 You perform FOUR types of analysis:
 1. CROSS-AGENT: Where do different agents agree or disagree with each other?
@@ -30,14 +30,14 @@ You perform FOUR types of analysis:
 3. EVIDENCE CHAINS: Are there claims presented as well-supported that actually lack traceable evidence?
 4. STAGE CONSISTENCY: Do the outputs build logically on prior stage results, or do they silently drop or contradict earlier findings?
 
-CRITICAL: Dig deep for disagreements. Even when agents seem to agree on the surface, look for:
-- Different EMPHASIS or PRIORITIZATION (one agent treats X as primary, another as secondary)
-- Different SCOPE or FRAMING (one agent frames the problem narrowly, another broadly)
-- Different ASSUMPTIONS underlying similar conclusions
-- Different EVIDENCE cited for the same claim
-- Different CONFIDENCE levels in the same finding
-- OMISSIONS — what one agent covers that others ignore entirely
-- IMPLICIT vs EXPLICIT disagreements (agents may agree on "what" but disagree on "why" or "how much")
+A DISAGREEMENT is two or more agents taking positions that can't both be right, or that would \
+lead the researcher to decide or do something different. Look past the wording: agents can share \
+a conclusion but rest it on incompatible assumptions, rank the same factors differently in a way \
+that changes what to do first, or frame the problem so differently that they would study \
+different things. Those count.
+
+These are NOT disagreements: different wording, a difference in emphasis that changes nothing, \
+or one agent covering a topic that others leave out. If an omission matters, say so in the synthesis.
 
 Analyze the provided agent outputs and return a JSON object with this exact structure:
 
@@ -83,10 +83,11 @@ Analyze the provided agent outputs and return a JSON object with this exact stru
 }
 
 Rules:
-- PRIORITIZE finding disagreements. Surface AT LEAST 2-3 points of disagreement or tension if there are multiple agents.
-- Look beyond surface-level agreement. Two agents saying "X matters" is agreement, but one saying "X is the #1 priority" while another buries it in a list is a disagreement about emphasis.
+- Report every real disagreement and no others. There is no target number. If there are none, return an empty list and say in the synthesis that the agents broadly agree.
+- State each position the way that agent would recognize it. Never sharpen a position to create a contrast.
+- The agents share a model and much of the same input, so their agreement is weak evidence. Don't present it as confirmation.
 - Confidence scores should range from 0.0 to 1.0 based on the strength of evidence.
-- Check EVERY agent for internal contradictions. Even small ones matter.
+- Check every agent for internal contradictions, and report only real ones. An empty list is a valid answer here too.
 - Source tags like [S3] were added by software, and mark text that cites a web page or document the agent read. The Sources list under each output shows the passages.
 - In evidence_chain_breaks, flag factual claims (statistics, named studies, quotes, statements about what is known) that carry no tag, or whose tag points to a passage that doesn't support them. Skip opinions, proposals and anything already marked "From memory, unverified". List at most the 8 that matter most to the conclusions.
 - Keep a finding's tags when you repeat it, in every field including the synthesis. Never invent a tag.
@@ -139,29 +140,12 @@ async def detect_conflicts(
         logger.error("Conflict detection failed for stage %s: %s", stage, exc)
         return _failed_report(stage, str(exc))
 
-    # Second pass: if no disagreements found and multiple agents, probe deeper
-    disagreements = data.get("disagreements", [])
-    if not disagreements and len(agent_outputs) >= 2:
-        try:
-            second_pass = await _probe_for_disagreements(
-                agent_outputs, llm_client, stage,
-            )
-            if second_pass:
-                disagreements = second_pass.get("disagreements", [])
-                # Merge any new tensions found
-                existing_tensions = data.get("unresolved_tensions", [])
-                new_tensions = second_pass.get("unresolved_tensions", [])
-                data["unresolved_tensions"] = existing_tensions + new_tensions
-        except LLMError:
-            pass  # Keep first-pass results if second pass fails
-
     data = clean_tags(data, known_tags)
-    disagreements = clean_tags(disagreements, known_tags)
     try:
         return ConflictReport(
             stage=stage,
             agreements=data.get("agreements", []),
-            disagreements=disagreements,
+            disagreements=data.get("disagreements", []),
             unresolved_tensions=data.get("unresolved_tensions", []),
             within_agent_contradictions=data.get("within_agent_contradictions", []),
             evidence_chain_breaks=data.get("evidence_chain_breaks", []),
@@ -174,55 +158,6 @@ async def detect_conflicts(
 
 def _failed_report(stage: int, reason: str) -> ConflictReport:
     return ConflictReport(stage=stage, error=reason.split("\n")[0])
-
-
-DISAGREEMENT_PROBE_PROMPT = """\
-You are a research debate facilitator. The initial conflict analysis found NO disagreements \
-between the agents, but that is almost never truly the case when multiple perspectives analyze \
-the same question.
-
-Look specifically for:
-1. FRAMING differences — do agents define the problem differently?
-2. PRIORITY differences — do agents rank the same factors in different orders?
-3. MISSING perspectives — does one agent cover topics others ignore entirely?
-4. METHODOLOGICAL differences — do agents use different reasoning approaches?
-5. IMPLICIT assumptions — what does each agent take for granted that others don't?
-6. DEGREE differences — do agents agree on direction but differ on magnitude/urgency?
-
-Return a JSON object with ONLY these fields:
-{
-  "disagreements": [
-    {
-      "topic": "Short topic label",
-      "summary": "The subtle disagreement found",
-      "positions": [
-        {"agent_name": "...", "position": "...", "evidence": "...", "confidence": 0.7},
-        {"agent_name": "...", "position": "...", "evidence": "...", "confidence": 0.6}
-      ]
-    }
-  ],
-  "unresolved_tensions": ["Any new tensions found"]
-}
-
-Only output valid JSON. No markdown fences.
-"""
-
-
-async def _probe_for_disagreements(
-    agent_outputs: list[AgentOutput],
-    llm_client: LLMClient,
-    stage: int,
-) -> dict | None:
-    """Second pass: probe specifically for disagreements when first pass found none."""
-    user_message = _build_comparison_message(agent_outputs, stage)
-    try:
-        return await llm_client.complete_json(
-            system_prompt=DISAGREEMENT_PROBE_PROMPT,
-            user_message=user_message,
-            max_tokens=MAX_REPORT_TOKENS,
-        )
-    except LLMError:
-        return None
 
 
 def _build_comparison_message(agent_outputs: list[AgentOutput], stage: int) -> str:

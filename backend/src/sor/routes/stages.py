@@ -187,7 +187,7 @@ The report should include:
 6. **Communication Deliverables** — from Stage 5
 7. **Prototypes & Interventions** — from Stage 6, with descriptions of each prototype/intervention proposed
 8. **Areas of Agreement** — where the research agents converged
-9. **Unresolved Tensions** — where agents disagreed and what remains open
+9. **Unresolved Tensions** — where agents disagreed and what remains open. If they didn't, say so
 10. **Recommended Next Steps**
 
 Write in clear, professional prose. Use markdown headers, bullets, and bold for readability. \

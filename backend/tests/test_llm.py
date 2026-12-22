@@ -50,3 +50,17 @@ async def test_malformed_analysis_is_an_error():
     bad = json.dumps({"disagreements": [{"summary": "topic is missing"}]})
     report = await detect_conflicts(OUTPUTS, client_returning(bad, "end_turn"), 1)
     assert report.error
+
+
+async def test_no_disagreement_is_an_accepted_answer():
+    calls = []
+
+    class Agreeable(LLMClient):
+        async def complete(self, **kwargs):
+            calls.append(kwargs)
+            return json.dumps({"disagreements": [], "synthesis": "They broadly agree."})
+
+    report = await detect_conflicts(OUTPUTS, Agreeable(api_key="test"), 1)
+    assert report.disagreements == [] and not report.error
+    assert report.synthesis == "They broadly agree."
+    assert len(calls) == 1  # no second pass that goes looking for conflict

@@ -76,7 +76,7 @@ A tag proves the agent was shown that passage. It doesn't prove the passage supp
 
 After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and what it's based on), what tensions remain unresolved, which claims have no source, which agents contradict themselves, and a synthesis paragraph. If the analysis fails or is cut off, the page says so. The stage page puts it all in one place: the synthesis first, then disagreements, then anything you should check before relying on it. Agreements and the agents' full outputs are folded away at the bottom.
 
-The disagreement is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them.
+The disagreement is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them. There is no quota, though: if the agents broadly agree, the page says so. Treat that agreement with some suspicion, because the agents share a model.
 
 ### 5. Edit, override, or accept
 
