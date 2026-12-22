@@ -120,6 +120,7 @@ class Database:
                 "web_search": "INTEGER NOT NULL DEFAULT 1",
                 "last_source": "INTEGER NOT NULL DEFAULT 0",
                 "steps": "INTEGER NOT NULL DEFAULT 6",
+                "public": "INTEGER NOT NULL DEFAULT 0",
             }.items():
                 if column not in columns:
                     await db.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
@@ -230,7 +231,7 @@ class Database:
             project = Project(
                 id=row["id"], name=row["name"], research_question=row["research_question"],
                 context=row["context"], folder=row["folder"] or "",
-                web_search=bool(row["web_search"]), last_source=row["last_source"],
+                public=bool(row["public"]), web_search=bool(row["web_search"]), last_source=row["last_source"],
                 state=ProjectState(row["state"]), steps=row["steps"],
                 current_stage=row["current_stage"], created_at=row["created_at"],
                 updated_at=row["updated_at"],
@@ -248,7 +249,7 @@ class Database:
                 p = Project(
                     id=row["id"], name=row["name"], research_question=row["research_question"],
                     context=row["context"], folder=row["folder"] or "",
-                    web_search=bool(row["web_search"]), last_source=row["last_source"],
+                    public=bool(row["public"]), web_search=bool(row["web_search"]), last_source=row["last_source"],
                     state=ProjectState(row["state"]), steps=row["steps"],
                     current_stage=row["current_stage"], created_at=row["created_at"],
                     updated_at=row["updated_at"],

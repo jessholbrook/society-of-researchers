@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { OutputView } from "@/components/project/OutputView";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { useProject } from "@/lib/project-context";
 import { pipelineOf } from "@/lib/stages";
 import type { OutputKind } from "@/lib/types";
@@ -40,6 +41,7 @@ const KINDS: { kind: OutputKind; tab: string; label: string; emptyText: string }
 
 export default function OutputsPage() {
   const { project } = useProject();
+  const { canEdit } = useAccess();
   const [kind, setKind] = useState<OutputKind>("report");
   const { stages, outputs } = pipelineOf(project);
   const isApproved = (num: number) =>
@@ -60,7 +62,7 @@ export default function OutputsPage() {
               ? `${stages.length - missing.length} of ${stages.length} stages are approved, so a report now would be partial.`
               : "No report yet."
           }
-          autoStart={project.state === "complete"}
+          autoStart={canEdit && project.state === "complete"}
         />
       </div>
     );
@@ -76,7 +78,7 @@ export default function OutputsPage() {
       {missing.length > 0 ? (
         <div className="space-y-4">
           <p className="text-sm">
-            Outputs are written from findings you&apos;ve approved. {missing[0].name} isn&apos;t
+            Outputs are written from approved findings. {missing[0].name} isn&apos;t
             approved yet.
           </p>
           <Button asChild size="lg">

@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
+import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import type { AgentConfig } from "@/lib/types";
 import { useProject } from "@/lib/project-context";
@@ -22,6 +23,7 @@ export default function AgentsPage() {
   const params = useParams();
   const projectId = params.id as string;
   const { project } = useProject();
+  const { canEdit } = useAccess();
 
   const [agents, setAgents] = useState<AgentConfig[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export default function AgentsPage() {
 
   const fetchAgents = useCallback(async () => {
     try {
-      const data = await api.listAgents({ project_id: projectId });
+      const data = await api.listAgents(projectId);
       setAgents(data);
       setError(null);
     } catch (err: unknown) {
@@ -129,9 +131,11 @@ export default function AgentsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Agent Management</h2>
+          <h2 className="text-lg font-semibold">{canEdit ? "Agent Management" : "The agents"}</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Configure research agents for each pipeline stage.
+            {canEdit
+              ? "Configure research agents for each pipeline stage."
+              : "Each one looks at the question from a different angle."}
           </p>
         </div>
         <span className="text-sm text-muted-foreground">
@@ -159,14 +163,16 @@ export default function AgentsPage() {
                   {agentsByStage[stageNum].length !== 1 ? "s" : ""}
                 </span>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleCreate(stageNum)}
-              >
-                <Plus />
-                Add Agent
-              </Button>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCreate(stageNum)}
+                >
+                  <Plus />
+                  Add Agent
+                </Button>
+              )}
             </div>
           </CardHeader>
           <CardContent>

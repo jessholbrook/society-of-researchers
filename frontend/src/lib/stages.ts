@@ -44,7 +44,7 @@ const FOUR: Pipeline = {
   outputs: {
     num: 4,
     name: "Outputs",
-    description: "Turn the findings you approved into a report, brief, decisions or concepts.",
+    description: "Turn the approved findings into a report, brief, decisions or concepts.",
   },
 };
 

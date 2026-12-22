@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
@@ -49,19 +49,23 @@ def get_runs() -> RunManager:
 
 
 @router.get("", response_model=list[StageResult])
-async def list_stage_results(project_id: str) -> list[StageResult]:
+async def list_stage_results(project_id: str, request: Request) -> list[StageResult]:
     db = get_db()
     project = await db.get_project(project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+    if not request.state.is_owner:
+        return project.stage_results
     return get_runs().overlay(project_id, project.stage_results)
 
 
 @router.get("/{stage_number}", response_model=StageResult | None)
-async def get_stage_result(project_id: str, stage_number: int) -> StageResult | None:
+async def get_stage_result(
+    project_id: str, stage_number: int, request: Request
+) -> StageResult | None:
     db = get_db()
     result = await db.get_stage_result(project_id, stage_number)
-    if get_runs().get(project_id, stage_number):
+    if request.state.is_owner and get_runs().get(project_id, stage_number):
         return get_runs().overlay(project_id, [result] if result else [])[-1]
     return result
 

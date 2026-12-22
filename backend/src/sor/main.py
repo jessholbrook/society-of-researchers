@@ -5,10 +5,10 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from .auth import require_password
+from .auth import authorize
 from .config import settings
 from .engine.llm_client import LLMClient
 from .engine.orchestrator import StageOrchestrator
@@ -69,12 +69,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-protected = [Depends(require_password)]
+protected = [Depends(authorize)]
 app.include_router(projects.router, dependencies=protected)
 app.include_router(stages.router, dependencies=protected)
 app.include_router(stages.report_router, dependencies=protected)
 app.include_router(agents.router, dependencies=protected)
 app.include_router(documents.router, dependencies=protected)
+
+
+@app.get("/api/session", dependencies=protected)
+async def session(request: Request):
+    """Lets the web app hide what a visitor can't do. The server checks regardless."""
+    return {"can_edit": request.state.is_owner}
 
 
 @app.get("/api/health")

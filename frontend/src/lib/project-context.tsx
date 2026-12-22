@@ -3,6 +3,9 @@
 import { createContext, useContext } from "react";
 import type { Project } from "./types";
 
+/** Sent after a rename, so the sidebar picks up the new name. */
+export const PROJECT_RENAMED_EVENT = "sor:project-renamed";
+
 interface ProjectContextValue {
   project: Project;
   /** Refetch after changing a stage, so the stepper and overview stay current. */

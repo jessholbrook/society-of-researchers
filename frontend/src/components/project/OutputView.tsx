@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
+import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import type { OutputKind, SavedOutput } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ export function OutputView({
   /** Write it straight away if it has never been written. */
   autoStart?: boolean;
 }) {
+  const { canEdit } = useAccess();
   const [saved, setSaved] = useState<SavedOutput | null>(null);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +118,11 @@ export function OutputView({
         </p>
       )}
 
-      {saved && !saved.report && !writing && (
+      {saved && !saved.report && !writing && !canEdit && (
+        <p className="text-sm">The {label} hasn&apos;t been written yet.</p>
+      )}
+
+      {saved && !saved.report && !writing && canEdit && (
         <div className="space-y-4">
           <p className="max-w-[60ch] text-sm">{emptyText}</p>
           <Button size="lg" onClick={() => write(null)}>
@@ -143,10 +149,12 @@ export function OutputView({
                   </span>
                 )}
               </p>
-              <Button variant="outline" onClick={() => write(saved.generated_at)}>
-                <RefreshCw />
-                Write again
-              </Button>
+              {canEdit && (
+                <Button variant="outline" onClick={() => write(saved.generated_at)}>
+                  <RefreshCw />
+                  Write again
+                </Button>
+              )}
             </div>
           )}
           <article className="report-content rounded-lg bg-card px-6 py-8 ring-1 ring-foreground/10 lg:px-10">

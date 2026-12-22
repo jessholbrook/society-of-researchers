@@ -135,7 +135,7 @@ Backend reads these from `backend/.env` (or env vars on the deployed host):
 | `AGENT_MAX_TOKENS` | `5500` | Cap on answer length per agent run. Critics get twice as much. Room for the model's thinking is added on top |
 | `AGENT_MAX_CONCURRENCY` | `3` | How many agent calls hit Anthropic at once. Lower this if you hit `429: concurrent connections` errors |
 | `WEB_SEARCH_MAX_USES` | `5` | Most web searches one step 2 agent may run. Anthropic charges $10 per 1,000 searches, plus tokens for the results |
-| `APP_PASSWORD` | _(unset)_ | Shared password for the whole API. Unset means **no login**: anyone with the URL can read, delete, and spend your credits. The iOS app can't send a password yet |
+| `APP_PASSWORD` | _(unset)_ | Shared password. With it set, people without it can only read projects you publish (the switch on a project's page). Unset means **no login**: anyone with the URL can read, delete, and spend your credits. The iOS app can't send a password yet, so it is read-only too |
 | `SHUTDOWN_GRACE_SECONDS` | `5` | How long in-flight stage runs get to finish when the server stops |
 | `DATABASE_PATH` | `./data/sor.db` | SQLite path |
 

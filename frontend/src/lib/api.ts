@@ -30,7 +30,7 @@ export const api = {
   getProject: (id: string) => apiFetch<Project>(`/api/projects/${id}`),
   createProject: (data: { name: string; research_question: string; context?: string; folder?: string; steps: 4 | 6 }) =>
     apiFetch<Project>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
-  updateProject: (id: string, data: { name?: string; research_question?: string; context?: string; folder?: string; web_search?: boolean }) =>
+  updateProject: (id: string, data: { name?: string; research_question?: string; context?: string; folder?: string; web_search?: boolean; public?: boolean }) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteProject: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
@@ -70,12 +70,8 @@ export const api = {
     }),
 
   // Agents
-  listAgents: (params?: { stage?: number; project_id?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.stage !== undefined) qs.set("stage", String(params.stage));
-    if (params?.project_id) qs.set("project_id", params.project_id);
-    return apiFetch<AgentConfig[]>(`/api/agents?${qs}`);
-  },
+  listAgents: (projectId: string) =>
+    apiFetch<AgentConfig[]>(`/api/projects/${projectId}/agents`),
   getAgent: (id: string) => apiFetch<AgentConfig>(`/api/agents/${id}`),
   createAgent: (data: Partial<AgentConfig>) =>
     apiFetch<AgentConfig>("/api/agents", { method: "POST", body: JSON.stringify(data) }),
