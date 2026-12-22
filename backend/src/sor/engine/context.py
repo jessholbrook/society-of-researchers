@@ -11,6 +11,13 @@ from ..models import StageResult
 from .sources import collect_sources, format_sources, tags_in
 
 
+def failed_agents(sr: StageResult) -> list[str]:
+    """Agents whose view is missing. Moot once the researcher has written their own."""
+    if sr.human_override:
+        return []
+    return [o.agent_name for o in sr.agent_outputs if o.status == "error"]
+
+
 def stage_findings(sr: StageResult) -> str:
     parts: list[str] = []
 
@@ -22,6 +29,10 @@ def stage_findings(sr: StageResult) -> str:
             if output.status == "complete" and output.content:
                 parts.append(f"### {output.agent_name}" + (" (critic)" if output.round == 2 else ""))
                 parts.append(output.content)
+        if failed := failed_agents(sr):
+            parts.append(
+                f"### Missing\nThese agents failed, so their work was never done: {', '.join(failed)}."
+            )
         if sr.conflict_report and sr.conflict_report.synthesis:
             parts.append(f"### Synthesis\n{sr.conflict_report.synthesis}")
 

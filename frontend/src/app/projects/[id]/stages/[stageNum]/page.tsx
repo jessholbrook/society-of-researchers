@@ -84,7 +84,7 @@ export default function StagePage() {
   const report = result?.conflict_report;
   const outputs = result?.agent_outputs ?? [];
   const sources = collectSources(result);
-  const failed = outputs.filter((o) => o.status === "error").length;
+  const failed = outputs.filter((o) => o.status === "error").map((o) => o.agent_name);
 
   const critics = outputs.filter((o) => o.round === 2);
   const unchallenged = critics.length > 0 && critics.every((o) => o.status === "error");
@@ -197,10 +197,10 @@ export default function StagePage() {
         )
       ) : (
         <>
-          {failed > 0 && (
+          {failed.length > 0 && (
             <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-300">
-              {failed} of {outputs.length} agents failed, so their view is missing from
-              everything below.
+              {failed.length} of {outputs.length} agents failed: {failed.join(", ")}. Their view is
+              missing from everything below. Run the stage again to include it.
               {unchallenged && " No critic finished, so nothing here has been challenged yet."}
             </p>
           )}

@@ -90,13 +90,15 @@ FINDINGS_AGENTS: list[AgentConfig] = [
         "- Take the claims that matter most to the conclusions and trace each one to the "
         "approved evidence or an attached document.\n"
         "- Mark each one: SUPPORTED (the source says this), STRETCHED (the source says "
-        "something weaker or different; say what), or NOT FOUND (nothing you were given "
-        "says this).\n"
+        "something weaker or different; say what), CAN'T CONFIRM (it has a source, but the "
+        "excerpt you can see stops short of the claim) or NOT FOUND (it has no source, and "
+        "nothing you were given says this).\n"
         "- Check that quotes are real and not paraphrases, and that numbers match their "
         "source.\n"
-        "- Say when you can only see a short passage of a source, so can't fully check it.\n\n"
+        "- You see short excerpts, not whole sources. Never call a claim false or invented "
+        "because an excerpt is cut off.\n\n"
         "Structure your output with the headers: ## Claims Checked, ## Stretched, "
-        "## Not Found, ## Quotes and Numbers.",
+        "## Can't Confirm, ## Not Found, ## Quotes and Numbers.",
     ),
     _critic(
         "confidence-rater",

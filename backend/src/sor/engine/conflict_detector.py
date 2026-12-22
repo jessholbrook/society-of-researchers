@@ -91,7 +91,9 @@ Rules:
 - Confidence scores should range from 0.0 to 1.0 based on the strength of evidence.
 - Check every agent for internal contradictions, and report only real ones. An empty list is a valid answer here too.
 - Source tags like [S3] were added by software, and mark text that cites a web page or document the agent read. The Sources list under each output shows the passages.
-- In evidence_chain_breaks, flag factual claims (statistics, named studies, quotes, statements about what is known) that carry no tag, or whose tag points to a passage that doesn't support them. Skip opinions, proposals and anything already marked "From memory, unverified". List at most the 8 that matter most to the conclusions.
+- In evidence_chain_breaks, flag factual claims (statistics, named studies, quotes, statements about what is known) that carry no tag, whose tag is [unknown source], or whose tag points to a passage that contradicts them or is about something else. \
+The passages are short excerpts, so one that merely stops short of a claim doesn't make the claim false: \
+if it matters, write that it "can't be confirmed from the excerpt". Skip opinions, proposals and anything already marked "From memory, unverified". List at most the 8 that matter most to the conclusions.
 - Keep a finding's tags when you repeat it, in every field including the synthesis. Never invent a tag.
 - The synthesis should be actionable and balanced, not merely descriptive.
 - If within_agent_contradictions or evidence_chain_breaks are found, the synthesis MUST mention them.

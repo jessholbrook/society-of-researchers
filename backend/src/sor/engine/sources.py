@@ -16,7 +16,15 @@ from .llm_client import Completion
 
 UNKNOWN = "[unknown source]"
 MAX_QUOTE_CHARS = 500
+EXCERPT_NOTE = (
+    "(Short excerpts, not whole sources: web passages are clipped at about 150 characters. "
+    "The agent that cited a source may have read more of it. If an excerpt doesn't show a claim, "
+    "the claim can't be confirmed from here. That is not evidence that it is wrong.)"
+)
 _TAGS = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
+# Models that search sometimes type citations like [33-38] or [19-8, 19-13] as
+# plain text. They point at nothing. Links and confidence intervals are left alone.
+_TYPED_CITATIONS = re.compile(r"(?<!CI )(?<!CI: )\[\d+-\d+(?:\s*[,;]\s*\d+-\d+)*\](?!\()")
 
 
 def tags_in(text: str) -> set[str]:
@@ -60,10 +68,12 @@ def collect_sources(results: Iterable[StageResult]) -> dict[str, Source]:
 
 def format_sources(sources: Iterable[Source]) -> str:
     """A source list for a prompt."""
-    lines = []
+    lines = [EXCERPT_NOTE]
     for s in sorted(sources, key=lambda s: int(s.id[1:])):
         lines.append(f"[{s.id}] {s.title} ({s.url or 'uploaded document'})")
-        lines.extend(f'  - "{quote[:200]}"' for quote in s.quotes[:3])
+        lines.extend(
+            f'  - "{quote[:200]}{"…" if len(quote) > 200 else ""}"' for quote in s.quotes[:3]
+        )
     return "\n".join(lines)
 
 
@@ -122,8 +132,12 @@ class SourceRegistry:
         """Write tags into an agent's text. Returns the text and what it cites."""
         used: dict[str, Source] = {}
         text = ""
+        # Without a search or a citation, [12-16] is more likely to be a range.
+        looked_up = bool(completion.searches) or any(p.citations for p in completion.parts)
         for part in completion.parts:
             part_text = replace_unknown_tags(part.text, self._shown)
+            if looked_up:
+                part_text = _TYPED_CITATIONS.sub(UNKNOWN, part_text)
             for i in tags_in(part_text):
                 used.setdefault(i, self._known[i].model_copy(deep=True))
 

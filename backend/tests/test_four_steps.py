@@ -187,3 +187,22 @@ async def test_existing_projects_keep_six_stages(tmp_path):
     await db.initialize()
     project = await db.get_project("old")
     assert (project.steps, project.last_stage, project.current_stage) == (6, 6, 5)
+
+
+async def test_failed_critics_are_named_downstream(approve, client, project, llm, monkeypatch):
+    research = llm.research
+
+    async def verifier_fails(system_prompt, *args, **kwargs):
+        if "You are The Verifier" in system_prompt:
+            raise LLMError("no text")
+        return await research(system_prompt, *args, **kwargs)
+
+    monkeypatch.setattr(llm, "research", verifier_fails)
+    await approve(1, 2, 3)
+    report = (await client.post(f"{project}/report")).json()["report"]
+    assert report.startswith("> **Incomplete:**") and "The Verifier (Findings)" in report
+    assert "never done: The Verifier" in llm.last_message("report writer")
+
+    # Their own version replaces the panel, so a missing agent no longer matters.
+    await client.put(f"{project}/stages/3/override", json={"content": "MINE"})
+    assert "Incomplete" not in (await client.post(f"{project}/report")).json()["report"]

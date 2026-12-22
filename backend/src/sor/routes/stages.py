@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 from ..models import StageResult, StageStatus
-from ..engine.outputs import REPORT, write_output
+from ..engine.outputs import REPORT, missing_work_note, write_output
 from ..engine.sources import collect_sources, link_report
 from ..engine.orchestrator import StageOrchestrator
 from ..engine.runs import RunManager, StageRun
@@ -258,7 +258,7 @@ async def _write(project_id: str, kind: str) -> dict:
         logger.exception("Writing the %s for project %s failed", kind, project_id)
         raise HTTPException(status_code=500, detail=f"Writing failed: {exc}")
 
-    text = link_report(text, collect_sources(project.stage_results))
+    text = missing_work_note(project) + link_report(text, collect_sources(project.stage_results))
     generated_at = datetime.now(timezone.utc).isoformat()
     if kind == REPORT:
         await db.save_report(project_id, text, generated_at, revision)

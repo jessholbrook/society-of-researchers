@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 
 from ..models import Project
-from .context import stage_findings
+from .context import failed_agents, stage_findings
 from .llm_client import LLMClient, LLMError
 
 MAX_OUTPUT_TOKENS = 16000
@@ -172,6 +172,18 @@ async def _ask(llm: LLMClient, prompt: str, message: str) -> str:
     return await llm.complete(
         system_prompt=prompt, user_message=message, max_tokens=MAX_OUTPUT_TOKENS
     )
+
+
+def missing_work_note(project: Project) -> str:
+    """Added by software to every output, so a writer can't leave it out."""
+    missing = [
+        f"{', '.join(names)} ({project.stage_name(sr.stage_number)})"
+        for sr in sorted(project.stage_results, key=lambda s: s.stage_number)
+        if (names := failed_agents(sr))
+    ]
+    if not missing:
+        return ""
+    return f"> **Incomplete:** some agents failed, so their work is missing: {'; '.join(missing)}.\n\n"
 
 
 def project_material(project: Project) -> str:

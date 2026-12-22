@@ -117,6 +117,20 @@ async def test_endless_pausing_and_empty_answers_are_errors():
         await llm.research("s", "u", max_searches=1)
 
 
+async def test_an_agent_that_only_thought_gets_one_more_try_with_more_room():
+    thought = {"stop_reason": "max_tokens", "content": [{"type": "thinking", "thinking": ""}]}
+    llm, requests = llm_with(thought, {"stop_reason": "end_turn", "content": [text("done")]})
+    result = await llm.research("s", "u")
+    assert [p.text for p in result.parts] == ["done"]
+    assert requests[1]["max_tokens"] > requests[0]["max_tokens"]
+    assert requests[1]["messages"] == requests[0]["messages"]
+
+    llm, requests = llm_with(thought)
+    with pytest.raises(LLMError, match="no text"):
+        await llm.research("s", "u")
+    assert len(requests) == 2
+
+
 # --- Tags through a run ---
 
 
@@ -160,6 +174,25 @@ async def test_guessing_another_agents_tag_does_not_count(client, project, run_s
     outputs = (await client.get(f"{project}/stages/1")).json()["agent_outputs"]
     assert len(outputs) > 1
     assert {o["content"] for o in outputs} == {"Guess [unknown source]. Real [S1]"}
+
+
+async def test_typed_citations_are_exposed_but_ranges_are_not(client, project, run_stage, llm):
+    said = "Pilots missed it. [33-38] And [2-7, 3-3]. See [1-2](https://x.test). 95% CI [12-16]."
+    await run_stage(1)
+    await approve(client, project, 1)
+    llm.parts = [TextPart(said)]
+    llm.searches = ["q"]
+    await run_stage(2)
+    outputs = (await client.get(f"{project}/stages/2")).json()["agent_outputs"]
+    assert outputs[0]["content"] == (
+        "Pilots missed it. [unknown source] And [unknown source]. "
+        "See [1-2](https://x.test). 95% CI [12-16]."
+    )
+    llm.searches = []  # it looked nothing up, so [12-16] is a range
+    llm.parts = [TextPart("Recruit [12-16] people.")]
+    await run_stage(1)
+    outputs = (await client.get(f"{project}/stages/1")).json()["agent_outputs"]
+    assert outputs[0]["content"] == "Recruit [12-16] people."
 
 
 async def test_a_source_number_never_changes_meaning(client, project, run_stage, llm):

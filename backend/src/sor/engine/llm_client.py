@@ -18,7 +18,7 @@ INITIAL_BACKOFF = 2.0  # seconds
 LONG_CALL_TIMEOUT = 600.0  # seconds, for calls that need a big output budget
 MAX_RESUMES = 5  # how often to continue a turn the API paused mid-search
 SEARCH_TOKEN_ALLOWANCE = 300  # output tokens per search, on top of the answer
-THINKING_ALLOWANCE = 8000  # current models think first, and it counts as output
+THINKING_ALLOWANCE = 16000  # current models think first, and it counts as output
 CUT_OFF_NOTE = "\n\n_[This answer was cut off at the length limit.]_"
 
 
@@ -42,6 +42,10 @@ class TextPart:
 class Completion:
     parts: list[TextPart]
     searches: list[str] = field(default_factory=list)
+
+    @property
+    def has_text(self) -> bool:
+        return any(p.text.strip() for p in self.parts)
 
 
 class LLMClient:
@@ -113,6 +117,9 @@ class LLMClient:
             max_searches: Most web searches to allow. 0 turns search off.
             max_tokens: Length limit for the answer. Room for thinking and
                 searching is added on top.
+
+        If no answer comes back, tries once more with twice the room to think:
+        the usual cause is a model that thought until it hit the limit.
         """
         documents = documents or []
         content = [
@@ -124,14 +131,12 @@ class LLMClient:
             }
             for d in documents
         ]
-        messages = [{"role": "user", "content": [*content, {"type": "text", "text": user_message}]}]
         payload = {
             "model": model or self._default_model,
-            "max_tokens": (
-                max_tokens + THINKING_ALLOWANCE + max_searches * SEARCH_TOKEN_ALLOWANCE
-            ),
             "system": system_prompt,
-            "messages": messages,
+            "messages": [
+                {"role": "user", "content": [*content, {"type": "text", "text": user_message}]}
+            ],
         }
         if max_searches:
             # The basic version: it works on every model, and cites directly.
@@ -139,6 +144,17 @@ class LLMClient:
                 {"type": "web_search_20250305", "name": "web_search", "max_uses": max_searches}
             ]
 
+        for thinking in (THINKING_ALLOWANCE, 2 * THINKING_ALLOWANCE):
+            payload["max_tokens"] = max_tokens + thinking + max_searches * SEARCH_TOKEN_ALLOWANCE
+            completion = await self._research_once(payload, documents)
+            if completion.has_text:
+                return completion
+        raise LLMError("The model returned no text, twice.")
+
+    async def _research_once(self, payload: dict, documents: list[dict]) -> Completion:
+        """One attempt, carried on for as long as the API pauses it to search."""
+        messages = list(payload["messages"])
+        payload = {**payload, "messages": messages}
         blocks: list[dict] = []
         for _ in range(MAX_RESUMES + 1):
             data = await self._send(payload, LONG_CALL_TIMEOUT)
@@ -151,9 +167,7 @@ class LLMClient:
             raise LLMError("The web search took too many steps to finish.")
 
         completion = _read_blocks(blocks, documents)
-        if not any(p.text.strip() for p in completion.parts):
-            raise LLMError("The model returned no text.")
-        if data.get("stop_reason") == "max_tokens":
+        if completion.has_text and data.get("stop_reason") == "max_tokens":
             completion.parts.append(TextPart(CUT_OFF_NOTE))
         return completion
 
