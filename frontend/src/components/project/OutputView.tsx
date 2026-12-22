@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import type { OutputKind, SavedOutput } from "@/lib/types";
+import { CitedMarkdown } from "@/components/stage/Cited";
 import { Button } from "@/components/ui/button";
 
 const POLL_MS = 4000;
@@ -157,8 +156,8 @@ export function OutputView({
               )}
             </div>
           )}
-          <article className="report-content rounded-lg bg-card px-6 py-8 ring-1 ring-foreground/10 lg:px-10">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{saved.report}</ReactMarkdown>
+          <article className="rounded-lg bg-card px-6 py-8 ring-1 ring-foreground/10 lg:px-10">
+            <CitedMarkdown className="report-content">{saved.report}</CitedMarkdown>
           </article>
         </>
       )}

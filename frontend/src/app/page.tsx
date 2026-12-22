@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FolderPlus, Loader2, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, FolderPlus, Loader2, Plus } from "lucide-react";
 import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import type { Project, ProjectState } from "@/lib/types";
 import { stepName } from "@/lib/stages";
+import { VisitorIntro } from "@/components/ui/VisitorIntro";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -29,12 +31,12 @@ const STATE_BADGE: Record<
   in_progress: {
     label: "In Progress",
     className:
-      "bg-amber-500/10 text-amber-400 border-amber-500/20",
+      "bg-amber-100 text-amber-900 border-amber-300",
   },
   complete: {
     label: "Complete",
     className:
-      "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+      "bg-emerald-100 text-emerald-900 border-emerald-300",
   },
 };
 
@@ -63,24 +65,24 @@ export default function HomePage() {
 
   return (
     <div className="p-6 lg:p-8 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-sm text-muted-foreground mt-1 max-w-[60ch]">
-            {canEdit
-              ? "Manage your multi-agent research projects"
-              : "AI agents research a question from different angles, argue about what the evidence means, and critics attack the findings. A person approves each step. Open a project to see how it went."}
-          </p>
-        </div>
-        {canEdit && (
+      {canEdit ? (
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Manage your multi-agent research projects
+            </p>
+          </div>
           <Button asChild size="lg">
             <Link href="/projects/new">
               <Plus />
               New Project
             </Link>
           </Button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <VisitorIntro />
+      )}
 
       {loading && (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
@@ -119,8 +121,14 @@ export default function HomePage() {
         </Card>
       )}
 
+      {!canEdit && projects.length > 0 && (
+        <h2 className="mb-3 text-base font-semibold">
+          {projects.length === 1 ? "Read one" : "Read them"}
+        </h2>
+      )}
+
       {!loading && projects.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className={cn("grid gap-4", projects.length > 1 && "md:grid-cols-2 lg:grid-cols-3")}>
           {projects.map((project) => (
             <Link
               key={project.id}
@@ -133,7 +141,7 @@ export default function HomePage() {
                     <CardTitle className="text-base leading-snug group-hover:text-primary transition-colors">
                       {project.name}
                     </CardTitle>
-                    <StatusBadge state={project.state} />
+                    {canEdit && <StatusBadge state={project.state} />}
                   </div>
                   <CardDescription className="line-clamp-2">
                     {project.research_question}
@@ -141,11 +149,18 @@ export default function HomePage() {
                 </CardHeader>
                 <CardContent />
                 <CardFooter className="justify-between text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <ChevronRight className="size-3.5" />
-                    {project.current_stage}. {stepName(project)}
-                    {canEdit && project.public && " · Public"}
-                  </span>
+                  {canEdit ? (
+                    <span className="flex items-center gap-1.5">
+                      <ChevronRight className="size-3.5" />
+                      {project.current_stage}. {stepName(project)}
+                      {project.public && " · Public"}
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
+                      {project.state === "complete" ? "See what it concluded" : "See how it's going"}
+                      <ArrowRight className="size-4" />
+                    </span>
+                  )}
                   <span>
                     {new Date(project.created_at).toLocaleDateString()}
                   </span>

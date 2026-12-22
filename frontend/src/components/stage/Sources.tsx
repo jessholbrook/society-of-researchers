@@ -1,6 +1,6 @@
 import { FileText, Globe } from "lucide-react";
-import { sourceAnchor } from "@/lib/sources";
 import type { Source } from "@/lib/types";
+import { Quotes } from "./Cited";
 import { Disclosure } from "./Section";
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -23,7 +23,7 @@ export function SourceSummary({ sources }: { sources: Source[] }) {
     documents > 0 && count(documents, "uploaded document"),
   ].filter(Boolean);
   return (
-    <p className="max-w-[72ch] text-sm text-muted-foreground">
+    <p className="max-w-[62ch] text-sm text-muted-foreground">
       The agents cited {parts.join(" and ")}. Tags like{" "}
       <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900">
         {sources[0].id}
@@ -33,46 +33,41 @@ export function SourceSummary({ sources }: { sources: Source[] }) {
   );
 }
 
+/** A source's tag, kind and title, linked if it is a web page. */
+export function SourceTitle({ source: s }: { source: Source }) {
+  return (
+    <p className="flex items-start gap-2 font-medium">
+      <span className="shrink-0 text-muted-foreground">{s.id}</span>
+      {s.url ? (
+        <Globe aria-label="Web page" className="mt-1 size-3.5 shrink-0" />
+      ) : (
+        <FileText aria-label="Uploaded document" className="mt-1 size-3.5 shrink-0" />
+      )}
+      {s.url ? (
+        <a
+          href={s.url}
+          target="_blank"
+          rel="noreferrer"
+          className="min-w-0 break-words underline underline-offset-2"
+        >
+          {s.title}
+        </a>
+      ) : (
+        <span className="min-w-0 break-words">{s.title}</span>
+      )}
+    </p>
+  );
+}
+
 export function SourceList({ sources }: { sources: Source[] }) {
   if (sources.length === 0) return null;
   return (
     <Disclosure title={`Sources (${sources.length})`}>
-      <ul className="space-y-5">
+      <ul className="space-y-5 text-sm leading-relaxed">
         {sources.map((s) => (
-          <li
-            key={s.id}
-            id={sourceAnchor(s.id)}
-            tabIndex={-1}
-            className="scroll-mt-4 rounded text-sm leading-relaxed outline-none focus:bg-sky-50 focus:ring-8 focus:ring-sky-50"
-          >
-            <p className="flex items-start gap-2 font-medium">
-              <span className="shrink-0 text-muted-foreground">{s.id}</span>
-              {s.url ? (
-                <Globe aria-label="Web page" className="mt-1 size-3.5 shrink-0" />
-              ) : (
-                <FileText aria-label="Uploaded document" className="mt-1 size-3.5 shrink-0" />
-              )}
-              {s.url ? (
-                <a
-                  href={s.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-w-0 break-words underline underline-offset-2"
-                >
-                  {s.title}
-                </a>
-              ) : (
-                <span className="min-w-0 break-words">{s.title}</span>
-              )}
-            </p>
-            {s.quotes.map((quote, i) => (
-              <blockquote
-                key={i}
-                className="mt-1.5 max-w-[72ch] border-l-2 pl-3 break-words text-muted-foreground"
-              >
-                {quote}
-              </blockquote>
-            ))}
+          <li key={s.id}>
+            <SourceTitle source={s} />
+            <Quotes quotes={s.quotes} />
           </li>
         ))}
       </ul>

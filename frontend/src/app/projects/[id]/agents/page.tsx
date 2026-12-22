@@ -131,7 +131,7 @@ export default function AgentsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold">{canEdit ? "Agent Management" : "The agents"}</h2>
+          <h1 className="text-2xl font-semibold tracking-tight">{canEdit ? "Agent Management" : "The agents"}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {canEdit
               ? "Configure research agents for each pipeline stage."
@@ -154,7 +154,7 @@ export default function AgentsPage() {
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center size-6 rounded-full bg-primary/15 text-primary text-xs font-bold">
+                <span className="inline-flex items-center justify-center size-6 rounded-full bg-primary/10 text-primary text-xs font-bold">
                   {stageNum}
                 </span>
                 <CardTitle className="text-sm">{name}</CardTitle>

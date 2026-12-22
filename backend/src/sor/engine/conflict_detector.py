@@ -79,7 +79,7 @@ Analyze the provided agent outputs and return a JSON object with this exact stru
   "evidence_chain_breaks": [
     "Agent Name: claims [specific claim] but cites no traceable source for it"
   ],
-  "synthesis": "A balanced 2-4 sentence summary that integrates the strongest points from all agents, acknowledges key disagreements, flags any integrity issues found, and suggests a path forward."
+  "synthesis": "What holds up: ...\\n\\nWhat's shaky: ...\\n\\nWhat to do next: ..."
 }
 
 Rules:
@@ -95,8 +95,10 @@ Rules:
 The passages are short excerpts, so one that merely stops short of a claim doesn't make the claim false: \
 if it matters, write that it "can't be confirmed from the excerpt". Skip opinions, proposals and anything already marked "From memory, unverified". List at most the 8 that matter most to the conclusions.
 - Keep a finding's tags when you repeat it, in every field including the synthesis. Never invent a tag.
-- The synthesis should be actionable and balanced, not merely descriptive.
-- If within_agent_contradictions or evidence_chain_breaks are found, the synthesis MUST mention them.
+- Write the synthesis as three short paragraphs, separated by \\n\\n and starting with exactly these labels. \
+"What holds up:" gives the strongest points across all agents. "What's shaky:" gives the key disagreements and any integrity problems. \
+"What to do next:" gives a path forward. One to three plain sentences each, under 60 words. The lists above carry the detail, so don't repeat it.
+- If within_agent_contradictions or evidence_chain_breaks are found, the synthesis MUST mention that they exist and name the ones that affect a conclusion.
 - Only output valid JSON. No markdown fences, no commentary outside the JSON.
 """
 

@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function Section({
   title,
@@ -24,14 +25,21 @@ export function Section({
 export function Disclosure({
   title,
   aside,
+  warn = false,
   children,
 }: {
   title: React.ReactNode;
   aside?: React.ReactNode;
+  warn?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <details className="group rounded-lg bg-card ring-1 ring-foreground/10">
+    <details
+      className={cn(
+        "group rounded-lg ring-1",
+        warn ? "bg-amber-50 text-amber-950 ring-amber-300" : "bg-card ring-foreground/10"
+      )}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
         <span className="min-w-0 flex-1">{title}</span>

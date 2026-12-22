@@ -12,9 +12,8 @@ export function Disagreements({ report }: { report: ConflictReport }) {
         </p>
       )}
       {disagreements.map((d, i) => (
-        <article key={i} className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
-          <h3 className="text-sm font-semibold">{d.topic}</h3>
-          <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
+        <Disclosure key={i} title={d.topic}>
+          <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
             <CitedText>{d.summary}</CitedText>
           </p>
           <div className="mt-3 grid gap-x-6 gap-y-4 border-t pt-3 md:grid-cols-2">
@@ -32,7 +31,7 @@ export function Disagreements({ report }: { report: ConflictReport }) {
               </div>
             ))}
           </div>
-        </article>
+        </Disclosure>
       ))}
       {tensions.length > 0 && <BulletBox title="Still unresolved" items={tensions} />}
     </Section>
@@ -45,7 +44,7 @@ export function Flags({ report }: { report: ConflictReport }) {
   const total = unsourced.length + contradictions.length;
   if (total === 0) return null;
   return (
-    <Section title={`Check before you rely on this (${total})`}>
+    <Section title="Check before you rely on this">
       {unsourced.length > 0 && (
         <BulletBox warn title="Claims without a source" items={unsourced} />
       )}
@@ -62,7 +61,7 @@ export function Agreements({ report }: { report: ConflictReport }) {
     <Disclosure title={`Where they agree (${report.agreements.length})`}>
       <ul className="space-y-4">
         {report.agreements.map((a, i) => (
-          <li key={i} className="max-w-[72ch] text-sm leading-relaxed">
+          <li key={i} className="max-w-[62ch] text-sm leading-relaxed">
             <p className="font-medium">{a.topic}</p>
             <p className="text-muted-foreground">
               <CitedText>{a.summary}</CitedText>
@@ -94,21 +93,14 @@ function BulletBox({
   warn?: boolean;
 }) {
   return (
-    <div
-      className={
-        warn
-          ? "rounded-lg bg-amber-50 p-4 text-amber-950 ring-1 ring-amber-300"
-          : "rounded-lg bg-card p-4 ring-1 ring-foreground/10"
-      }
-    >
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <ul className="mt-2 max-w-[72ch] list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
+    <Disclosure warn={warn} title={`${title} (${items.length})`}>
+      <ul className="max-w-[62ch] list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
         {items.map((item, i) => (
           <li key={i}>
             <CitedText>{item}</CitedText>
           </li>
         ))}
       </ul>
-    </div>
+    </Disclosure>
   );
 }

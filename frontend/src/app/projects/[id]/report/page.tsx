@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
+import { SourcesProvider } from "@/components/stage/Cited";
 import { OutputView } from "@/components/project/OutputView";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useProject } from "@/lib/project-context";
+import { collectSources } from "@/lib/sources";
 import { pipelineOf } from "@/lib/stages";
 import type { OutputKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -40,14 +43,34 @@ const KINDS: { kind: OutputKind; tab: string; label: string; emptyText: string }
 ];
 
 export default function OutputsPage() {
+  return (
+    <Suspense>
+      <OutputsWithSources />
+    </Suspense>
+  );
+}
+
+function OutputsWithSources() {
+  const { project } = useProject();
+  return (
+    <SourcesProvider sources={collectSources(project.stage_results)}>
+      <Outputs />
+    </SourcesProvider>
+  );
+}
+
+function Outputs() {
   const { project } = useProject();
   const { canEdit } = useAccess();
-  const [kind, setKind] = useState<OutputKind>("report");
+  const pathname = usePathname();
+  // In the address, so a link can open the brief and a reload stays on it.
+  const asked = useSearchParams().get("show");
+  const current = KINDS.find((k) => k.kind === asked) ?? KINDS[0];
+  const kind = current.kind;
   const { stages, outputs } = pipelineOf(project);
   const isApproved = (num: number) =>
     project.stage_results.some((r) => r.stage_number === num && r.status === "approved");
   const missing = stages.filter((s) => !isApproved(s.num));
-  const current = KINDS.find((k) => k.kind === kind)!;
 
   if (!outputs) {
     return (
@@ -90,13 +113,14 @@ export default function OutputsPage() {
         </div>
       ) : (
         <>
-          <div role="group" aria-label="Choose an output" className="flex flex-wrap gap-1.5">
+          <nav aria-label="Choose an output" className="flex flex-wrap gap-1.5">
             {KINDS.map((k) => (
-              <button
+              <Link
                 key={k.kind}
-                type="button"
-                aria-pressed={k.kind === kind}
-                onClick={() => setKind(k.kind)}
+                href={`${pathname}?show=${k.kind}`}
+                replace
+                scroll={false}
+                aria-current={k.kind === kind ? "page" : undefined}
                 className={cn(
                   "rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   k.kind === kind
@@ -105,9 +129,9 @@ export default function OutputsPage() {
                 )}
               >
                 {k.tab}
-              </button>
+              </Link>
             ))}
-          </div>
+          </nav>
           <OutputView
             key={current.kind}
             projectId={project.id}

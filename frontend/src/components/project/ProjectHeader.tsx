@@ -39,7 +39,7 @@ export function ProjectHeader() {
 
   return (
     <div className="space-y-4">
-      <header className="max-w-[72ch]">
+      <header className="max-w-[62ch]">
         <div className="flex items-start gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-balance">{project.name}</h1>
           {canEdit && !editing && (
@@ -83,7 +83,7 @@ export function ProjectHeader() {
               Public
               {saving && <Loader2 className="size-3.5 animate-spin" />}
             </label>
-            <p id="public-help" className="mt-0.5 max-w-[72ch] text-muted-foreground">
+            <p id="public-help" className="mt-0.5 max-w-[62ch] text-muted-foreground">
               Anyone can read this project without the password: your context and notes, everything
               the agents wrote, and any passages they quoted from your documents. They can&apos;t
               run or change anything.
