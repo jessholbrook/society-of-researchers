@@ -15,7 +15,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
     <PasswordGate>
       <div className="flex min-h-screen bg-background">
         <Sidebar isOpen={sidebarOpen} onClose={handleClose} />
-        <main className="flex-1 lg:ml-60 min-h-screen">
+        <main className="min-w-0 flex-1 lg:ml-60 min-h-screen">
           <MobileHeader onMenuToggle={handleToggle} />
           {children}
         </main>

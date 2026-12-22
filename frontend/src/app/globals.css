@@ -61,27 +61,6 @@
   border-radius: 2px;
 }
 
-/* Pulse animation for running status */
-@keyframes status-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-.animate-status-pulse {
-  animation: status-pulse 1.5s ease-in-out infinite;
-}
-
-/* Tab underline transition */
-.tab-active {
-  border-bottom: 2px solid var(--primary);
-}
-
-/* Glow effect for current stage */
-.stage-glow {
-  box-shadow:
-    0 0 20px color-mix(in oklab, var(--primary) 18%, transparent),
-    0 0 40px color-mix(in oklab, var(--primary) 8%, transparent);
-}
-
 :root {
   --brand: #ff6b6b;
   --canvas: #ffedd5;
@@ -164,4 +143,58 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Markdown written by agents */
+.agent-output {
+  max-width: 72ch;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.agent-output > * + * {
+  margin-top: 0.75rem;
+}
+.agent-output :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.agent-output :is(h1, h2) {
+  font-size: 0.9375rem;
+  margin-top: 1.5rem;
+}
+.agent-output > :first-child {
+  margin-top: 0;
+}
+.agent-output :is(ul, ol) {
+  padding-left: 1.25rem;
+}
+.agent-output ul {
+  list-style: disc;
+}
+.agent-output ol {
+  list-style: decimal;
+}
+.agent-output li + li {
+  margin-top: 0.25rem;
+}
+.agent-output a {
+  text-decoration: underline;
+}
+.agent-output blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+}
+.agent-output table {
+  display: block;
+  overflow-x: auto;
+}
+.agent-output :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+}
+.agent-output :is(pre, code) {
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
 }

@@ -51,7 +51,9 @@ You start with a research question. Optional: add background context and a folde
 
 ### 2. Run a stage and watch agents complete in parallel
 
-Each stage card shows status, description, and live progress. The pipeline strip up top shows where you are across the 6 stages — current stage in coral, approved stages in green.
+The overview lists all 6 stages with their status and synthesis. Inside a project, a slim stepper up top shows which stages are approved, running, or ready to review, and takes you to any of them.
+
+_(The screenshots below predate the current stage page.)_
 
 ![Project overview](docs/screenshots/02-project-overview.png)
 
@@ -61,13 +63,13 @@ When you click **Run Stage**, agents start in waves (capped at 2 concurrent on t
 
 ### 3. Review the debate
 
-After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and confidence), what tensions remain unresolved, which claims have no source, which agents contradict themselves, and a synthesis paragraph. If the analysis fails or is cut off, the page says so. Agreements are styled green, disagreements destructive-red, and unresolved tensions amber.
+After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and what it's based on), what tensions remain unresolved, which claims have no source, which agents contradict themselves, and a synthesis paragraph. If the analysis fails or is cut off, the page says so. The stage page puts it all in one place: the synthesis first, then disagreements, then anything you should check before relying on it. Agreements and the agents' full outputs are folded away at the bottom.
 
-The debate view is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them.
+The disagreement is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them.
 
 ### 4. Edit, override, or accept
 
-The **Human Override** tab on each stage lets you write your own synthesis or correct the agents' output entirely. Your version *replaces* the agents' outputs and synthesis in later stages and in the final report, and your notes go with it. (The report still lists where the agents disagreed, as a debate record.) Overrides survive a re-run, and approving a stage saves any unsaved text first.
+**Edit or add a note** on the synthesis lets you rewrite it or leave guidance for later stages. Your version *replaces* the agents' outputs and synthesis in later stages and in the final report, and your notes go with it. (The report still lists where the agents disagreed, as a debate record.) Overrides survive a re-run, and approving a stage saves any unsaved text first.
 
 ### 5. Approve and advance
 
@@ -183,8 +185,8 @@ society-of-researchers/
         ├── app/                 # Next.js App Router pages
         ├── components/ui/       # shadcn/ui primitives + custom layout
         ├── components/agents/   # Agent management UI
-        ├── components/stage/    # Stage view (output cards, debate view)
-        ├── components/pipeline/ # Pipeline canvas
+        ├── components/stage/    # Stage view (synthesis, disagreements, agent outputs)
+        ├── components/project/  # Stage stepper
         └── lib/
             ├── api.ts           # Typed API client
             ├── sse.ts           # SSE handler with auto-recovery

@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
-  ArrowLeft,
-  Check,
   CircleAlert,
   FileText,
   Loader2,
@@ -14,14 +12,11 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Project, SavedReport } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
 export default function ReportPage() {
   const params = useParams();
-  const router = useRouter();
   const projectId = params.id as string;
 
   const [project, setProject] = useState<Project | null>(null);
@@ -83,129 +78,17 @@ export default function ReportPage() {
       return cr ? sum + (cr.disagreements?.length ?? 0) : sum;
     }, 0) ?? 0;
 
-  const stats = [
-    { label: "Stages", value: `${approvedStages}/6`, sub: "approved" },
-    { label: "Agents", value: String(totalAgents), sub: "total outputs" },
-    { label: "Agreements", value: String(totalAgreements), sub: "across stages" },
-    { label: "Tensions", value: String(totalDisagreements), sub: "identified" },
-  ];
-
   return (
     <div className="space-y-6 pb-12">
-      <Card className="border-primary/30 bg-gradient-to-br from-primary/10 via-background to-background overflow-hidden">
-        <CardContent className="space-y-6 py-6 lg:py-8">
-          <div className="flex items-start justify-between flex-wrap gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2.5 mb-3 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold uppercase tracking-wide">
-                  <FileText className="size-3.5" />
-                  Final Report
-                </span>
-                {project?.state === "complete" && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200">
-                    <Check className="size-3" />
-                    Complete
-                  </span>
-                )}
-              </div>
-              <h1 className="text-2xl font-semibold mb-2 leading-tight tracking-tight">
-                {project?.name || "Research Report"}
-              </h1>
-              <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
-                {project?.research_question}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => router.push(`/projects/${projectId}`)}
-              >
-                <ArrowLeft />
-                Project
-              </Button>
-              {report && (
-                <Button onClick={generateReport} disabled={generating} size="lg">
-                  {generating ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <RefreshCw />
-                  )}
-                  Regenerate
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {project && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {stats.map((stat) => (
-                <Card key={stat.label} className="bg-background/60 backdrop-blur-sm">
-                  <CardContent className="py-3">
-                    <p className="text-2xl font-semibold tracking-tight">
-                      {stat.value}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      <span className="font-medium text-foreground/70">
-                        {stat.label}
-                      </span>{" "}
-                      {stat.sub}
-                    </p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {project && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {[1, 2, 3, 4, 5, 6].map((num) => {
-            const sr = project.stage_results.find((s) => s.stage_number === num);
-            const agentCount = sr?.agent_outputs?.length ?? 0;
-            const isApproved = sr?.status === "approved";
-            const hasOverride = !!sr?.human_override;
-            return (
-              <button
-                key={num}
-                onClick={() => router.push(`/projects/${projectId}/stages/${num}`)}
-                className={cn(
-                  "group relative text-left p-3 rounded-xl border transition-all hover:bg-accent/40",
-                  isApproved
-                    ? "border-emerald-200 bg-emerald-50/60"
-                    : "border-border bg-background hover:border-foreground/20"
-                )}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span
-                    className={cn(
-                      "text-[10px] font-bold uppercase tracking-wider",
-                      isApproved ? "text-emerald-700" : "text-muted-foreground"
-                    )}
-                  >
-                    Stage {num}
-                  </span>
-                  {isApproved && (
-                    <Check className="size-3.5 text-emerald-600" />
-                  )}
-                </div>
-                <p className="text-xs font-semibold truncate leading-tight">
-                  {STAGE_NAMES[num]}
-                </p>
-                <div className="flex items-center gap-1.5 mt-1.5 text-[10px] text-muted-foreground">
-                  <span>
-                    {agentCount} output{agentCount !== 1 ? "s" : ""}
-                  </span>
-                  {hasOverride && (
-                    <span className="text-amber-700 font-medium">+ edited</span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Research report</h1>
+        {report?.report && (
+          <Button variant="outline" onClick={generateReport} disabled={generating}>
+            {generating ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {generating ? "Regenerating…" : "Regenerate"}
+          </Button>
+        )}
+      </header>
 
       {error && (
         <Card className="border-destructive/40 bg-destructive/10">
@@ -305,14 +188,6 @@ export default function ReportPage() {
                 Generated from {approvedStages} stages, {totalAgents} agent outputs,{" "}
                 {totalAgreements} agreements, {totalDisagreements} tensions
               </span>
-              <button
-                onClick={generateReport}
-                disabled={generating}
-                className="inline-flex items-center gap-1.5 text-primary hover:opacity-80 font-medium transition-opacity disabled:opacity-50"
-              >
-                <RefreshCw className="size-3.5" />
-                Regenerate report
-              </button>
             </div>
           </div>
         </Card>

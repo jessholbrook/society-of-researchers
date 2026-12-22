@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   Check,
@@ -12,8 +10,8 @@ import {
   Pencil,
   Play,
 } from "lucide-react";
-import { api } from "@/lib/api";
-import type { Project, StageResult, StageStatus } from "@/lib/types";
+import { useProject } from "@/lib/project-context";
+import type { StageResult, StageStatus } from "@/lib/types";
 import { STAGE_DESCRIPTIONS, STAGE_NAMES } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -142,26 +140,7 @@ function StageRow({
 }
 
 export default function ProjectOverviewPage() {
-  const params = useParams();
-  const projectId = params.id as string;
-  const [project, setProject] = useState<Project | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api
-      .getProject(projectId)
-      .then(setProject)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [projectId]);
-
-  if (loading || !project) {
-    return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="size-5 animate-spin" />
-      </div>
-    );
-  }
+  const { project } = useProject();
 
   const resultsByStage = new Map(
     project.stage_results.map((r) => [r.stage_number, r])
@@ -172,6 +151,13 @@ export default function ProjectOverviewPage() {
 
   return (
     <div className="space-y-6">
+      <header className="max-w-[72ch]">
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">{project.name}</h1>
+        <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+          {project.research_question}
+        </p>
+      </header>
+
       {project.state === "complete" && (
         <Card className="border-primary/30 bg-primary/5">
           <CardContent className="flex items-center justify-between gap-4 py-5">
