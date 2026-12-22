@@ -105,7 +105,8 @@ async def test_projects_can_be_renamed_but_not_to_nothing(client, project):
 async def test_changing_the_context_marks_outputs_out_of_date(client, project, run_stage):
     await run_stage(1)
     await client.post(f"{project}/report")
-    await client.put(project, json={"name": "New name", "folder": ""})
+    context = (await client.get(project)).json()["context"]
+    await client.put(project, json={"name": "New name", "folder": "", "context": context})
     assert (await client.get(f"{project}/report")).json()["stale"] is False
     await client.put(project, json={"context": "An example company"})
     assert (await client.get(f"{project}/report")).json()["stale"] is True
