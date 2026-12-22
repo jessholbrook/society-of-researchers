@@ -264,9 +264,16 @@ class Database:
         sets = ", ".join(f"{k} = ?" for k in fields)
         vals = list(fields.values()) + [project_id]
         async with self._connect() as db:
+            # Outputs are written from these. The edit form always sends the context,
+            # so only a real change to the text makes the outputs out of date.
+            cursor = await db.execute(
+                "SELECT context, research_question FROM projects WHERE id = ?", (project_id,)
+            )
+            row = await cursor.fetchone()
+            before = dict(zip(("context", "research_question"), row)) if row else {}
             await db.execute(f"UPDATE projects SET {sets}, updated_at = datetime('now') WHERE id = ?", vals)
-            if "context" in fields or "research_question" in fields:
-                await self._bump_revision(db, project_id)  # outputs are written from these
+            if any(k in fields and str(fields[k]).strip() != (v or "").strip() for k, v in before.items()):
+                await self._bump_revision(db, project_id)
             await db.commit()
 
     async def delete_project(self, project_id: str) -> None:
