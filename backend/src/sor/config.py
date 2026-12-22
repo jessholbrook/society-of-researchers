@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Leave agent_model unset to honor each agent's own model field
     # (production quality). Set it to claude-haiku-5-5 for fast demos.
     # agent_max_tokens caps answer length per agent run (thinking is extra).
+    # Critics get twice as much.
     # agent_max_concurrency caps how many agent calls hit Anthropic at once
     # (Anthropic enforces a per-tier "concurrent connections" limit; exceeding
     # it returns 429 and trips the entire stage).

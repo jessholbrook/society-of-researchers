@@ -351,7 +351,8 @@ class StageOrchestrator:
                 system_prompt=agent.system_prompt,
                 user_message=user_message,
                 model=settings.agent_model or agent.model,
-                max_tokens=settings.agent_max_tokens,
+                # A critic answers the whole panel, so it needs more room.
+                max_tokens=settings.agent_max_tokens * (2 if agent.round == 2 else 1),
                 documents=documents,
                 max_searches=max_searches,
             )

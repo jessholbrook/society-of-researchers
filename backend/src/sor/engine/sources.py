@@ -79,13 +79,15 @@ def collect_sources(results: Iterable[StageResult]) -> dict[str, Source]:
 
 
 def format_sources(sources: Iterable[Source]) -> str:
-    """A source list for a prompt."""
+    """A source list for a prompt.
+
+    Every saved quote is shown. A critic that sees only some of them will report
+    a claim as unsupported when the passage behind it is one we left out.
+    """
     lines = [EXCERPT_NOTE]
     for s in sorted(sources, key=lambda s: int(s.id[1:])):
         lines.append(f"[{s.id}] {s.title} ({s.url or 'uploaded document'})")
-        lines.extend(
-            f'  - "{quote[:200]}{"…" if len(quote) > 200 else ""}"' for quote in s.quotes[:3]
-        )
+        lines.extend(f'  - "{quote}"' for quote in s.quotes)
     return "\n".join(lines)
 
 

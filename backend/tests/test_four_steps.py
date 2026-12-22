@@ -206,3 +206,23 @@ async def test_failed_critics_are_named_downstream(approve, client, project, llm
     # Their own version replaces the panel, so a missing agent no longer matters.
     await client.put(f"{project}/stages/3/override", json={"content": "MINE"})
     assert "Incomplete" not in (await client.post(f"{project}/report")).json()["report"]
+
+
+async def test_critics_see_every_quote_and_get_more_room(approve, client, project, run_stage, llm, monkeypatch):
+    research, room = llm.research, {}
+
+    async def spy(system_prompt, *args, max_tokens, **kwargs):
+        room[system_prompt.split(".")[0].split(",")[0].removeprefix("You are ")] = max_tokens
+        return await research(system_prompt, *args, **kwargs)
+
+    monkeypatch.setattr(llm, "research", spy)
+    await approve(1)
+    quotes = [f"passage {n} " + "x" * 300 + f" end {n}" for n in range(6)]
+    llm.parts = [
+        TextPart("Claim.", [Citation(title="T", quote=q, url="https://a.test") for q in quotes])
+    ]
+    await approve(2)
+    await run_stage(3)
+    seen = llm.last_message("You are The Verifier")
+    assert all(q in seen for q in quotes)
+    assert room["The Verifier"] == 2 * room["The Coder"]
