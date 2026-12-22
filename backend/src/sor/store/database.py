@@ -265,6 +265,8 @@ class Database:
         vals = list(fields.values()) + [project_id]
         async with self._connect() as db:
             await db.execute(f"UPDATE projects SET {sets}, updated_at = datetime('now') WHERE id = ?", vals)
+            if "context" in fields or "research_question" in fields:
+                await self._bump_revision(db, project_id)  # outputs are written from these
             await db.commit()
 
     async def delete_project(self, project_id: str) -> None:
