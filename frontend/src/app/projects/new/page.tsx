@@ -32,6 +32,7 @@ export default function NewProjectPage() {
         research_question: researchQuestion.trim(),
         context: context.trim() || undefined,
         folder: folder.trim() || undefined,
+        steps: 4,
       });
       router.push(`/projects/${project.id}`);
     } catch (err: unknown) {

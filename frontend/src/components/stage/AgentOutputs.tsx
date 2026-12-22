@@ -12,8 +12,10 @@ const STATUS: Record<AgentOutput["status"], { label: string; icon?: React.ReactN
 
 /** Live view of a run. Finished agents can be opened and read straight away. */
 export function RunProgress({ outputs }: { outputs: AgentOutput[] }) {
-  const finished = outputs.filter((o) => o.status !== "running").length;
+  const isFinished = (o: AgentOutput) => o.status === "complete" || o.status === "error";
+  const finished = outputs.filter(isFinished).length;
   const comparing = outputs.length > 0 && finished === outputs.length;
+  const criticsWaiting = outputs.some((o) => o.status === "pending");
   return (
     <section className="space-y-3">
       <p role="status" className="flex items-center gap-2 text-sm">
@@ -22,7 +24,9 @@ export function RunProgress({ outputs }: { outputs: AgentOutput[] }) {
           ? "Starting…"
           : comparing
             ? "All agents are done. Comparing what they said…"
-            : `${finished} of ${outputs.length} agents done.`}
+            : `${finished} of ${outputs.length} agents done.${
+                criticsWaiting ? " The critics start once the others finish." : ""
+              }`}
         <span className="text-muted-foreground">You can leave; this keeps running.</span>
       </p>
       <OutputList outputs={outputs} showStatus />
@@ -37,6 +41,18 @@ export function OutputList({
   outputs: AgentOutput[];
   showStatus?: boolean;
 }) {
+  const critics = outputs.filter((o) => o.round === 2);
+  if (critics.length > 0 && critics.length < outputs.length) {
+    return (
+      <div className="space-y-2">
+        <OutputList outputs={outputs.filter((o) => o.round !== 2)} showStatus={showStatus} />
+        <p className="pt-2 text-sm text-muted-foreground">
+          Critics, who read the work above and test it
+        </p>
+        <OutputList outputs={critics} showStatus={showStatus} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       {outputs.map((output) => {

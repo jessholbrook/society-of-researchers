@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app_state["llm_client"] = llm_client
     app_state["orchestrator"] = orchestrator
     app_state["runs"] = RunManager()
-    app_state["reports"] = {}
+    app_state["outputs"] = {}
 
     if not settings.app_password:
         logger.warning("APP_PASSWORD is not set: anyone who can reach this API can use it.")

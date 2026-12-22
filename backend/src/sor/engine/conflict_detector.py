@@ -86,6 +86,8 @@ Rules:
 - Report every real disagreement and no others. There is no target number. If there are none, return an empty list and say in the synthesis that the agents broadly agree.
 - State each position the way that agent would recognize it. Never sharpen a position to create a contrast.
 - The agents share a model and much of the same input, so their agreement is weak evidence. Don't present it as confirmation.
+- Agents marked CRITIC read the others' work and tested it. An objection that would change a conclusion is a disagreement between the critic and the agent it answers. Don't count a critic repeating a claim as support for it.
+- When a critic shows that a claim is unsupported, the synthesis must not present that claim as a finding.
 - Confidence scores should range from 0.0 to 1.0 based on the strength of evidence.
 - Check every agent for internal contradictions, and report only real ones. An empty list is a valid answer here too.
 - Source tags like [S3] were added by software, and mark text that cites a web page or document the agent read. The Sources list under each output shows the passages.
@@ -169,7 +171,7 @@ def _build_comparison_message(agent_outputs: list[AgentOutput], stage: int) -> s
     ]
 
     for i, output in enumerate(agent_outputs, 1):
-        parts.append(f"### Agent {i}: {output.agent_name}")
+        parts.append(f"### Agent {i}: {output.agent_name}" + (" (CRITIC)" if output.round == 2 else ""))
         parts.append(f"**Agent ID:** {output.agent_id}")
         parts.append(f"**Status:** {output.status}")
         if output.content:

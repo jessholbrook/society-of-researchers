@@ -20,7 +20,7 @@ def stage_findings(sr: StageResult) -> str:
     else:
         for output in sr.agent_outputs:
             if output.status == "complete" and output.content:
-                parts.append(f"### {output.agent_name}")
+                parts.append(f"### {output.agent_name}" + (" (critic)" if output.round == 2 else ""))
                 parts.append(output.content)
         if sr.conflict_report and sr.conflict_report.synthesis:
             parts.append(f"### Synthesis\n{sr.conflict_report.synthesis}")

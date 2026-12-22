@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import type { Project, StageStatus } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
+import { pipelineOf } from "@/lib/stages";
 import { cn } from "@/lib/utils";
 
 const STATUS_TEXT: Record<StageStatus, string> = {
@@ -17,22 +17,38 @@ const STATUS_TEXT: Record<StageStatus, string> = {
 
 export function StageStepper({ project }: { project: Project }) {
   const pathname = usePathname();
+  const { stages, outputs } = pipelineOf(project);
+  const base = `/projects/${project.id}`;
+  const steps = [
+    ...stages.map(({ num, name }) => {
+      const status =
+        project.stage_results.find((r) => r.stage_number === num)?.status ?? "pending";
+      return { num, name, status, href: `${base}/stages/${num}`, note: STATUS_TEXT[status] };
+    }),
+    ...(outputs
+      ? [
+          {
+            num: outputs.num,
+            name: outputs.name,
+            status: "pending" as const,
+            href: `${base}/report`,
+            note: project.state === "complete" ? "ready to make" : "after findings",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <nav aria-label="Stages">
-      <ol className="grid grid-cols-6 gap-1.5">
-        {Object.entries(STAGE_NAMES).map(([num, name]) => {
-          const href = `/projects/${project.id}/stages/${num}`;
-          const status =
-            project.stage_results.find((r) => r.stage_number === Number(num))?.status ??
-            "pending";
+      <ol className={cn("grid gap-1.5", outputs ? "grid-cols-4" : "grid-cols-6")}>
+        {steps.map(({ num, name, status, href, note }) => {
           const isOpen = pathname === href;
           return (
             <li key={num} className="min-w-0">
               <Link
                 href={href}
                 aria-current={isOpen ? "page" : undefined}
-                title={`${name}: ${STATUS_TEXT[status]}`}
+                title={`${name}: ${note}`}
                 className={cn(
                   "flex h-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs transition-colors lg:justify-start",
                   isOpen
@@ -59,8 +75,15 @@ export function StageStepper({ project }: { project: Project }) {
                     num
                   )}
                 </span>
-                <span className="sr-only lg:not-sr-only lg:min-w-0 lg:leading-tight">{name}</span>
-                <span className="sr-only">, {STATUS_TEXT[status]}</span>
+                <span
+                  className={cn(
+                    "sr-only lg:not-sr-only lg:min-w-0 lg:leading-tight",
+                    outputs && "sm:not-sr-only"
+                  )}
+                >
+                  {name}
+                </span>
+                <span className="sr-only">, {note}</span>
               </Link>
             </li>
           );

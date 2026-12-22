@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useProject } from "@/lib/project-context";
 import type { StageResult, StageStatus } from "@/lib/types";
-import { STAGE_DESCRIPTIONS, STAGE_NAMES } from "@/lib/types";
+import { pipelineOf, type Stage } from "@/lib/stages";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -61,11 +61,11 @@ const STATUS_PILL: Record<
 
 function StageRow({
   projectId,
-  stageNum,
+  stage,
   result,
 }: {
   projectId: string;
-  stageNum: number;
+  stage: Stage;
   result: StageResult | undefined;
 }) {
   const status: StageStatus = result?.status ?? "pending";
@@ -79,7 +79,7 @@ function StageRow({
 
   return (
     <Link
-      href={`/projects/${projectId}/stages/${stageNum}`}
+      href={`/projects/${projectId}/stages/${stage.num}`}
       className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-foreground/20 hover:bg-accent/40 transition-colors"
     >
       <div
@@ -93,7 +93,7 @@ function StageRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold">
-            Stage {stageNum}: {STAGE_NAMES[stageNum]}
+            {stage.num}. {stage.name}
           </p>
           <span className={cn("text-[10px] font-bold uppercase tracking-wider", meta.bg)}>
             {meta.label}
@@ -106,7 +106,7 @@ function StageRow({
           )}
         </div>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {STAGE_DESCRIPTIONS[stageNum]}
+          {stage.description}
         </p>
         {(outputs > 0 || agreements > 0 || disagreements > 0) && (
           <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
@@ -141,6 +141,7 @@ function StageRow({
 
 export default function ProjectOverviewPage() {
   const { project } = useProject();
+  const { stages, outputs } = pipelineOf(project);
 
   const resultsByStage = new Map(
     project.stage_results.map((r) => [r.stage_number, r])
@@ -164,13 +165,15 @@ export default function ProjectOverviewPage() {
             <div>
               <h2 className="text-base font-semibold mb-1">Research Complete</h2>
               <p className="text-sm text-muted-foreground">
-                All 6 stages have been approved. View your final research report.
+                {outputs
+                  ? "You've approved the findings. Make a report, brief, decision list or concepts."
+                  : "All 6 stages have been approved. View your final research report."}
               </p>
             </div>
             <Button asChild size="lg">
               <Link href={`/projects/${project.id}/report`}>
                 <FileText />
-                View Report
+                {outputs ? "Go to outputs" : "View report"}
               </Link>
             </Button>
           </CardContent>
@@ -194,18 +197,35 @@ export default function ProjectOverviewPage() {
         <CardHeader>
           <CardTitle className="text-sm">Stage Activity</CardTitle>
           <CardDescription>
-            {approvedCount} of 6 stages approved · click any stage to view details
+            {approvedCount} of {stages.length} stages approved · click any stage to view details
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
-          {[1, 2, 3, 4, 5, 6].map((stageNum) => (
+          {stages.map((stage) => (
             <StageRow
-              key={stageNum}
+              key={stage.num}
               projectId={project.id}
-              stageNum={stageNum}
-              result={resultsByStage.get(stageNum)}
+              stage={stage}
+              result={resultsByStage.get(stage.num)}
             />
           ))}
+          {outputs && (
+            <Link
+              href={`/projects/${project.id}/report`}
+              className="flex items-start gap-3 p-4 rounded-lg border border-border hover:border-foreground/20 hover:bg-accent/40 transition-colors"
+            >
+              <div className="size-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 bg-muted text-muted-foreground/70">
+                <FileText className="size-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold">
+                  {outputs.num}. {outputs.name}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">{outputs.description}</p>
+              </div>
+              <ChevronRight className="size-4 text-muted-foreground flex-shrink-0 mt-2" />
+            </Link>
+          )}
         </CardContent>
       </Card>
     </div>

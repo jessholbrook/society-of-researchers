@@ -26,7 +26,7 @@ from ..store.database import Database
 from .conflict_detector import detect_conflicts
 from .context import stage_findings
 from .llm_client import LLMClient, LLMError
-from .sources import SourceRegistry, collect_sources, tags_in
+from .sources import SourceRegistry, collect_sources, format_sources, tags_in
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,19 @@ def _evidence_rules(stage_number: int, has_documents: bool, can_search: bool) ->
     return "\n".join(f"- {rule}" for rule in rules)
 
 
+def _work_to_critique(outputs: list[AgentOutput]) -> str:
+    stage = StageResult(project_id="", stage_number=0, agent_outputs=outputs)
+    parts = [
+        "\n\n# The other agents' analyses from this stage",
+        "This is the work you are here to test. It has not been checked or approved.",
+    ]
+    for output in outputs:
+        parts.append(f"## {output.agent_name}\n\n{output.content}")
+    if sources := collect_sources([stage]):
+        parts.append(f"## Sources they cite\n\n{format_sources(sources.values())}")
+    return "\n\n".join(parts)
+
+
 class StageOrchestrator:
     """Orchestrates a single research stage: runs agents, detects conflicts,
     persists results, and streams SSE events."""
@@ -85,7 +98,7 @@ class StageOrchestrator:
 
         Args:
             project: The project this stage belongs to.
-            stage_number: Which stage to run (1-6).
+            stage_number: Which stage to run.
             agents: Agent configurations for this stage.
 
         Yields:
@@ -137,14 +150,13 @@ class StageOrchestrator:
             project, stage_number, prior_context, bool(documents), bool(max_searches)
         )
 
+        # Critics wait for the others, so that they have something to critique.
+        first_round = [a for a in enabled_agents if a.round == 1]
+        critics = [a for a in enabled_agents if a.round == 2]
+
         # --- Yield AGENT_START for each agent ---
-        for agent in enabled_agents:
-            yield SSEEvent(
-                type=SSEEventType.AGENT_START,
-                agent_id=agent.id,
-                agent_name=agent.name,
-                data={"stage": stage_number},
-            )
+        for agent in [*first_round, *critics]:
+            yield self._agent_start(agent, waiting=agent.round == 2)
 
         # --- Run agents with a hard concurrency cap ---
         # Anthropic's tiered rate limit on "concurrent connections" is the
@@ -154,40 +166,31 @@ class StageOrchestrator:
         # exceed agent_max_concurrency in-flight requests at once.
         sem = asyncio.Semaphore(settings.agent_max_concurrency)
 
-        async def _bounded_run(agent: AgentConfig) -> AgentOutput:
+        async def _bounded_run(agent: AgentConfig, message: str) -> AgentOutput:
             async with sem:
                 return await self._run_single_agent(
-                    agent, user_message, project.id, documents, max_searches, registry
+                    agent, message, project.id, documents, max_searches, registry
                 )
 
         # --- Yield AGENT_COMPLETE / AGENT_ERROR as each one finishes ---
-        tasks = [asyncio.create_task(_bounded_run(agent)) for agent in enabled_agents]
         agent_outputs: list[AgentOutput] = []
-        for finished in asyncio.as_completed(tasks):
-            output = await finished
-            agent_outputs.append(output)
-            if output.status == "error":
-                yield SSEEvent(
-                    type=SSEEventType.AGENT_ERROR,
-                    agent_id=output.agent_id,
-                    agent_name=output.agent_name,
-                    data={
-                        "stage": stage_number,
-                        "error": output.error or "Unknown error",
-                    },
-                )
-            else:
-                yield SSEEvent(
-                    type=SSEEventType.AGENT_COMPLETE,
-                    agent_id=output.agent_id,
-                    agent_name=output.agent_name,
-                    data={
-                        "stage": stage_number,
-                        "content": output.content,
-                        "sources": [s.model_dump() for s in output.sources],
-                        "searches": output.searches,
-                    },
-                )
+        for panel in (first_round, critics):
+            message = user_message
+            if panel is critics and critics:
+                work = [o for o in agent_outputs if o.status == "complete"]
+                if first_round and not work:
+                    break  # every other agent failed: there is nothing to critique
+                for agent in critics:
+                    yield self._agent_start(agent, waiting=False)
+                if work:
+                    registry.show_all()
+                    message += _work_to_critique(work)
+
+            tasks = [asyncio.create_task(_bounded_run(agent, message)) for agent in panel]
+            for finished in asyncio.as_completed(tasks):
+                output = await finished
+                agent_outputs.append(output)
+                yield self._agent_finished(output)
 
         successful_outputs = [o for o in agent_outputs if o.status == "complete"]
         if not successful_outputs:
@@ -257,6 +260,33 @@ class StageOrchestrator:
             },
         )
 
+    @staticmethod
+    def _agent_start(agent: AgentConfig, waiting: bool) -> SSEEvent:
+        """Critics get two of these: one while they wait, and one when they begin."""
+        return SSEEvent(
+            type=SSEEventType.AGENT_START,
+            agent_id=agent.id,
+            agent_name=agent.name,
+            data={"stage": agent.stage, "round": agent.round, "waiting": waiting},
+        )
+
+    @staticmethod
+    def _agent_finished(output: AgentOutput) -> SSEEvent:
+        failed = output.status == "error"
+        return SSEEvent(
+            type=SSEEventType.AGENT_ERROR if failed else SSEEventType.AGENT_COMPLETE,
+            agent_id=output.agent_id,
+            agent_name=output.agent_name,
+            data={"stage": output.stage, "error": output.error or "Unknown error"}
+            if failed
+            else {
+                "stage": output.stage,
+                "content": output.content,
+                "sources": [s.model_dump() for s in output.sources],
+                "searches": output.searches,
+            },
+        )
+
     async def _keep_cited_sources(self, new: StageResult) -> None:
         """A re-run keeps the researcher's text, so keep the sources it cites too."""
         old = await self._db.get_stage_result(new.project_id, new.stage_number)
@@ -300,6 +330,7 @@ class StageOrchestrator:
                 agent_id=agent.id,
                 agent_name=agent.name,
                 stage=agent.stage,
+                round=agent.round,
                 project_id=project_id,
                 content=content,
                 sources=sources,
@@ -312,6 +343,7 @@ class StageOrchestrator:
                 agent_id=agent.id,
                 agent_name=agent.name,
                 stage=agent.stage,
+                round=agent.round,
                 project_id=project_id,
                 content="",
                 status="error",
@@ -323,6 +355,7 @@ class StageOrchestrator:
                 agent_id=agent.id,
                 agent_name=agent.name,
                 stage=agent.stage,
+                round=agent.round,
                 project_id=project_id,
                 content="",
                 status="error",

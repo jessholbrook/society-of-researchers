@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import type { AgentConfig } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
+import type { Stage } from "@/lib/stages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,12 +17,14 @@ import {
 
 interface AgentConfigFormProps {
   agent: AgentConfig | null;
+  stages: Stage[];
   onSave: (data: Partial<AgentConfig>) => void;
   onCancel: () => void;
 }
 
 export function AgentConfigForm({
   agent,
+  stages,
   onSave,
   onCancel,
 }: AgentConfigFormProps) {
@@ -31,6 +33,7 @@ export function AgentConfigForm({
   const [perspective, setPerspective] = useState(agent?.perspective || "");
   const [systemPrompt, setSystemPrompt] = useState(agent?.system_prompt || "");
   const [stage, setStage] = useState(agent?.stage ?? 1);
+  const [isCritic, setIsCritic] = useState(agent?.round === 2);
   const [saving, setSaving] = useState(false);
 
   const isEditing = Boolean(agent && agent.id);
@@ -47,12 +50,13 @@ export function AgentConfigForm({
           perspective: perspective.trim(),
           system_prompt: systemPrompt.trim(),
           stage,
+          round: isCritic ? 2 : 1,
         });
       } finally {
         setSaving(false);
       }
     },
-    [name, role, perspective, systemPrompt, stage, onSave]
+    [name, role, perspective, systemPrompt, stage, isCritic, onSave]
   );
 
   return (
@@ -116,13 +120,28 @@ export function AgentConfigForm({
           onChange={(e) => setStage(Number(e.target.value))}
           className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          {[1, 2, 3, 4, 5, 6].map((s) => (
-            <option key={s} value={s}>
-              Stage {s}: {STAGE_NAMES[s]}
+          {stages.map(({ num, name }) => (
+            <option key={num} value={num}>
+              {num}. {name}
             </option>
           ))}
         </select>
       </div>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={isCritic}
+          onChange={(e) => setIsCritic(e.target.checked)}
+          className="mt-0.5 size-4 accent-primary"
+        />
+        <span>
+          Critic
+          <span className="block text-muted-foreground">
+            Runs after the stage&apos;s other agents and reads their work.
+          </span>
+        </span>
+      </label>
 
       <DialogFooter>
         <Button

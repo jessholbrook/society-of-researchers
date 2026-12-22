@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -14,6 +16,8 @@ class CreateProjectRequest(BaseModel):
     research_question: str
     context: str = ""
     folder: str = ""
+    # The iOS app only knows six stages and doesn't send this, so six is the default.
+    steps: Literal[4, 6] = 6
 
 
 class UpdateProjectRequest(BaseModel):
@@ -32,10 +36,10 @@ def get_db() -> Database:
 @router.post("", response_model=Project)
 async def create_project(req: CreateProjectRequest) -> Project:
     db = get_db()
-    project = Project(name=req.name, research_question=req.research_question, context=req.context, folder=req.folder)
+    project = Project(**req.model_dump())
     await db.create_project(project)
     # Clone default agents for this project
-    await db.clone_defaults_for_project(project.id)
+    await db.clone_defaults_for_project(project)
     return project
 
 

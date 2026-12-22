@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight, FolderPlus, Loader2, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Project, ProjectState } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
+import { stepName } from "@/lib/stages";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -133,8 +133,7 @@ export default function HomePage() {
                 <CardFooter className="justify-between text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <ChevronRight className="size-3.5" />
-                    Stage {project.current_stage}:{" "}
-                    {STAGE_NAMES[project.current_stage] || "Unknown"}
+                    {project.current_stage}. {stepName(project)}
                   </span>
                   <span>
                     {new Date(project.created_at).toLocaleDateString()}

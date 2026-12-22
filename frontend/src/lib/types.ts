@@ -14,6 +14,8 @@ export interface AgentConfig {
   stage: number;
   conflict_partners: string[];
   enabled: boolean;
+  /** 2 for critics, which run after the others and read their work. */
+  round: 1 | 2;
   project_id: string | null;
 }
 
@@ -42,6 +44,8 @@ export interface AgentOutput {
   claims: Claim[];
   sources: Source[];
   searches: string[];
+  /** 2 for critics, which ran after the others and read their work. */
+  round: 1 | 2;
   status: "pending" | "running" | "complete" | "error";
   error: string | null;
   created_at: string;
@@ -95,10 +99,14 @@ export interface StageResult {
   created_at: string;
 }
 
-export interface SavedReport {
+export type OutputKind = "report" | "brief" | "decisions" | "concepts";
+
+export interface SavedOutput {
   report: string | null;
   generated_at: string | null;
   stale: boolean;
+  /** The server is writing a new version right now. */
+  generating: boolean;
 }
 
 export type ProjectState = "draft" | "in_progress" | "complete";
@@ -110,27 +118,10 @@ export interface Project {
   context: string;
   folder: string;
   web_search: boolean;
+  steps: 4 | 6;
   state: ProjectState;
   current_stage: number;
   stage_results: StageResult[];
   created_at: string;
   updated_at: string;
 }
-
-export const STAGE_NAMES: Record<number, string> = {
-  1: "Problem Framing",
-  2: "Evidence Gathering",
-  3: "Analysis & Interpretation",
-  4: "Insight Synthesis",
-  5: "Communication",
-  6: "Prototype & Intervention",
-};
-
-export const STAGE_DESCRIPTIONS: Record<number, string> = {
-  1: "Define the research question, scope, and stakeholder landscape.",
-  2: "Identify and gather evidence from multiple sources.",
-  3: "Analyze evidence through multiple lenses, surface patterns and conflicts.",
-  4: "Synthesize findings into actionable insights with confidence levels.",
-  5: "Generate tailored deliverables for different audiences.",
-  6: "Design interventions and prototypes grounded in research findings.",
-};

@@ -70,13 +70,14 @@ export function useStage(
             }));
             onStageChanged();
           },
-          onAgentStart: ({ agent_id, agent_name }) =>
+          // Critics are announced twice: while they wait, and when they begin.
+          onAgentStart: ({ agent_id, agent_name, round = 1, waiting = false }) =>
             setResult(
               (prev) =>
                 prev && {
                   ...prev,
                   agent_outputs: [
-                    ...prev.agent_outputs,
+                    ...prev.agent_outputs.filter((o) => o.agent_id !== agent_id),
                     {
                       id: agent_id,
                       agent_id,
@@ -87,7 +88,8 @@ export function useStage(
                       claims: [],
                       sources: [],
                       searches: [],
-                      status: "running",
+                      round,
+                      status: waiting ? "pending" : "running",
                       error: null,
                       created_at: new Date().toISOString(),
                     },

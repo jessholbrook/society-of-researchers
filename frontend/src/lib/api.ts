@@ -1,5 +1,5 @@
 import { authFetch } from "./auth";
-import type { AgentConfig, Project, SavedReport, StageResult, UploadedDocument } from "./types";
+import type { AgentConfig, Project, OutputKind, SavedOutput, StageResult, UploadedDocument } from "./types";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await authFetch(path, {
@@ -20,11 +20,15 @@ function errorMessage(status: number, body: string): string {
   return `API error ${status}: ${body}`;
 }
 
+function outputPath(projectId: string, kind: OutputKind): string {
+  return `/api/projects/${projectId}/${kind === "report" ? "report" : `outputs/${kind}`}`;
+}
+
 export const api = {
   // Projects
   listProjects: () => apiFetch<Project[]>("/api/projects"),
   getProject: (id: string) => apiFetch<Project>(`/api/projects/${id}`),
-  createProject: (data: { name: string; research_question: string; context?: string; folder?: string }) =>
+  createProject: (data: { name: string; research_question: string; context?: string; folder?: string; steps: 4 | 6 }) =>
     apiFetch<Project>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
   updateProject: (id: string, data: { name?: string; research_question?: string; context?: string; folder?: string; web_search?: boolean }) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -52,10 +56,10 @@ export const api = {
     apiFetch<StageResult | null>(`/api/projects/${projectId}/stages/${stageNum}`),
   approveStage: (projectId: string, stageNum: number) =>
     apiFetch<{ ok: boolean; next_stage?: number; complete?: boolean }>(`/api/projects/${projectId}/stages/${stageNum}/approve`, { method: "POST" }),
-  getReport: (projectId: string) =>
-    apiFetch<SavedReport>(`/api/projects/${projectId}/report`),
-  generateReport: (projectId: string) =>
-    apiFetch<SavedReport>(`/api/projects/${projectId}/report`, {
+  getOutput: (projectId: string, kind: OutputKind) =>
+    apiFetch<SavedOutput>(outputPath(projectId, kind)),
+  generateOutput: (projectId: string, kind: OutputKind) =>
+    apiFetch<SavedOutput>(outputPath(projectId, kind), {
       method: "POST",
       signal: AbortSignal.timeout(300_000), // 5 minute timeout
     }),

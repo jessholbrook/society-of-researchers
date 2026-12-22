@@ -35,13 +35,11 @@ STAGE_NAMES: dict[int, str] = {
     6: "Prototype & Intervention Design",
 }
 
-STAGE_DESCRIPTIONS: dict[int, str] = {
-    1: "Define the research question, scope, and stakeholder landscape.",
-    2: "Identify and gather evidence from multiple sources.",
-    3: "Analyze evidence through multiple lenses, surface patterns and conflicts.",
-    4: "Synthesize findings into actionable insights with confidence levels.",
-    5: "Generate tailored deliverables for different audiences.",
-    6: "Design interventions and prototypes grounded in research findings.",
+FOUR_STEP_NAMES: dict[int, str] = {
+    1: "Framing",
+    2: "Evidence",
+    3: "Findings",
+    4: "Outputs",
 }
 
 

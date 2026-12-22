@@ -44,6 +44,7 @@ class AgentConfig(BaseModel):
     model: str = DEFAULT_MODEL
     conflict_partners: list[str] = Field(default_factory=list)
     enabled: bool = True
+    round: int = 1  # round 2 agents are critics: they run after round 1 and read its work
     project_id: str | None = None
 
 
@@ -57,6 +58,7 @@ class AgentOutput(BaseModel):
     claims: list[Claim] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
     searches: list[str] = Field(default_factory=list)  # web searches it ran
+    round: int = 1
     status: str = "pending"
     error: str | None = None
     created_at: str = Field(default_factory=_now_iso)

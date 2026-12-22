@@ -7,6 +7,8 @@ interface AgentEvent {
   agent_name: string;
 }
 
+export type AgentStartEvent = AgentEvent & { round?: 1 | 2; waiting?: boolean };
+
 export type AgentCompleteEvent = AgentEvent & {
   content: string;
   sources: Source[];
@@ -15,7 +17,7 @@ export type AgentCompleteEvent = AgentEvent & {
 
 export interface SSECallbacks {
   onStageStart?: () => void;
-  onAgentStart?: (data: AgentEvent) => void;
+  onAgentStart?: (data: AgentStartEvent) => void;
   onAgentComplete?: (data: AgentCompleteEvent) => void;
   onAgentError?: (data: AgentEvent & { error: string }) => void;
   onConflictComplete?: (data: ConflictReport) => void;
@@ -59,7 +61,7 @@ export function runStageSSE(
         callbacks.onStageStart?.();
         return false;
       case "agent_start":
-        callbacks.onAgentStart?.(data as AgentEvent);
+        callbacks.onAgentStart?.(data as AgentStartEvent);
         return false;
       case "agent_complete":
         callbacks.onAgentComplete?.(data as AgentCompleteEvent);

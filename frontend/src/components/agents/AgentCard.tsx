@@ -2,7 +2,6 @@
 
 import { Pencil, Trash2 } from "lucide-react";
 import type { AgentConfig } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,9 +53,11 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
               <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
-              <Badge variant="secondary" className="text-[10px]">
-                Stage {agent.stage}: {STAGE_NAMES[agent.stage] || "Unknown"}
-              </Badge>
+              {agent.round === 2 && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Critic
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground truncate">{agent.role}</p>
           </div>

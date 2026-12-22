@@ -114,6 +114,10 @@ class SourceRegistry:
     def ids(self) -> set[str]:
         return set(self._known)
 
+    def show_all(self) -> None:
+        """Critics read this stage's own outputs, so they may repeat its tags too."""
+        self._shown = frozenset(self._known)
+
     def tag(self, completion: Completion) -> tuple[str, list[Source]]:
         """Write tags into an agent's text. Returns the text and what it cites."""
         used: dict[str, Source] = {}

@@ -7,7 +7,7 @@ import { ArrowRight, Check, Loader2, Play, RotateCcw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useProject } from "@/lib/project-context";
 import { collectSources } from "@/lib/sources";
-import { STAGE_DESCRIPTIONS, STAGE_NAMES } from "@/lib/types";
+import { pipelineOf } from "@/lib/stages";
 import { useStage } from "@/lib/useStage";
 import { useSynthesisDraft } from "@/lib/useSynthesisDraft";
 import { OutputList, RunProgress } from "@/components/stage/AgentOutputs";
@@ -19,7 +19,6 @@ import { Synthesis } from "@/components/stage/Synthesis";
 import { Button } from "@/components/ui/button";
 
 const EVIDENCE_STAGE = 2;
-const LAST_STAGE = 6;
 
 export default function StagePage() {
   const params = useParams();
@@ -87,17 +86,37 @@ export default function StagePage() {
   const sources = collectSources(result);
   const failed = outputs.filter((o) => o.status === "error").length;
 
+  const critics = outputs.filter((o) => o.round === 2);
+  const unchallenged = critics.length > 0 && critics.every((o) => o.status === "error");
+
+  const { stages, outputs: finalStep } = pipelineOf(project);
+  const stage = stages.find((s) => s.num === stageNum);
+  const next = stages.find((s) => s.num === stageNum + 1);
+
   // Stages build on each other, so everything before this one must be approved.
-  const blockedBy = Array.from({ length: stageNum - 1 }, (_, i) => i + 1).find(
-    (n) => project.stage_results.find((r) => r.stage_number === n)?.status !== "approved"
+  const blockedBy = stages.find(
+    ({ num }) =>
+      num < stageNum &&
+      project.stage_results.find((r) => r.stage_number === num)?.status !== "approved"
   );
+
+  if (!stage) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm">This project has no stage {params.stageNum}.</p>
+        <Button asChild variant="outline">
+          <Link href={`/projects/${projectId}`}>Back to the project</Link>
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="flex flex-wrap items-center gap-x-3 text-2xl font-semibold tracking-tight">
-            {STAGE_NAMES[stageNum]}
+            {stage.name}
             {isApproved && (
               <span className="inline-flex items-center gap-1 text-sm font-medium tracking-normal text-emerald-700">
                 <Check className="size-4" />
@@ -105,7 +124,7 @@ export default function StagePage() {
               </span>
             )}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{STAGE_DESCRIPTIONS[stageNum]}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{stage.description}</p>
         </div>
         {result?.status === "complete" && !isRunning && (
           <Button variant="outline" onClick={run} disabled={approving || saving || inputsBusy}>
@@ -150,11 +169,11 @@ export default function StagePage() {
         blockedBy ? (
           <div className="space-y-4">
             <p className="text-sm">
-              This stage builds on {STAGE_NAMES[blockedBy]}, which isn&apos;t approved yet.
+              This stage builds on {blockedBy.name}, which isn&apos;t approved yet.
             </p>
             <Button asChild size="lg">
-              <Link href={`/projects/${projectId}/stages/${blockedBy}`}>
-                Go to {STAGE_NAMES[blockedBy]}
+              <Link href={`/projects/${projectId}/stages/${blockedBy.num}`}>
+                Go to {blockedBy.name}
                 <ArrowRight />
               </Link>
             </Button>
@@ -182,6 +201,7 @@ export default function StagePage() {
             <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-300">
               {failed} of {outputs.length} agents failed, so their view is missing from
               everything below.
+              {unchallenged && " No critic finished, so nothing here has been challenged yet."}
             </p>
           )}
           {report?.error && (
@@ -220,12 +240,12 @@ export default function StagePage() {
               <Button asChild size="lg">
                 <Link
                   href={
-                    stageNum < LAST_STAGE
-                      ? `/projects/${projectId}/stages/${stageNum + 1}`
+                    next
+                      ? `/projects/${projectId}/stages/${next.num}`
                       : `/projects/${projectId}/report`
                   }
                 >
-                  {stageNum < LAST_STAGE ? `Next: ${STAGE_NAMES[stageNum + 1]}` : "View report"}
+                  {next ? `Next: ${next.name}` : finalStep ? `Next: ${finalStep.name}` : "View report"}
                   <ArrowRight />
                 </Link>
               </Button>
@@ -236,9 +256,7 @@ export default function StagePage() {
                   {isDirty ? "Save and approve" : "Approve"}
                 </Button>
                 <p className="text-sm text-muted-foreground">
-                  {stageNum < LAST_STAGE
-                    ? `Next: ${STAGE_NAMES[stageNum + 1]}`
-                    : "Next: the final report"}
+                  Next: {next?.name ?? finalStep?.name ?? "the final report"}
                 </p>
               </>
             )}
