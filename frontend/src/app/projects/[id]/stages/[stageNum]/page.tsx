@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2, Play, RotateCcw } from "lucide-react";
+import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useProject } from "@/lib/project-context";
 import { collectSources } from "@/lib/sources";
@@ -27,6 +28,7 @@ export default function StagePage() {
   const stageNum = Number(params.stageNum);
 
   const { project, refresh } = useProject();
+  const { canEdit } = useAccess();
   const { result, setResult, loading, loaded, isRunning, error, setError, run } =
     useStage(projectId, stageNum, refresh);
   const { draft, setDraft, isDirty, override, notes } = useSynthesisDraft(
@@ -126,7 +128,7 @@ export default function StagePage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{stage.description}</p>
         </div>
-        {result?.status === "complete" && !isRunning && (
+        {canEdit && result?.status === "complete" && !isRunning && (
           <Button variant="outline" onClick={run} disabled={approving || saving || inputsBusy}>
             <RotateCcw />
             Run again
@@ -165,6 +167,8 @@ export default function StagePage() {
             Reconnect
           </Button>
         </div>
+      ) : !result && !canEdit ? (
+        <p className="text-sm">This stage hasn&apos;t been run yet.</p>
       ) : !result ? (
         blockedBy ? (
           <div className="space-y-4">
@@ -200,7 +204,8 @@ export default function StagePage() {
           {failed.length > 0 && (
             <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-300">
               {failed.length} of {outputs.length} agents failed: {failed.join(", ")}. Their view is
-              missing from everything below. Run the stage again to include it.
+              missing from everything below.
+              {canEdit && " Run the stage again to include it."}
               {unchallenged && " No critic finished, so nothing here has been challenged yet."}
             </p>
           )}
@@ -210,7 +215,7 @@ export default function StagePage() {
               className="rounded-lg bg-destructive/10 px-4 py-3 text-sm break-words text-destructive"
             >
               The comparison of the agents&apos; answers failed: {report.error} Their
-              outputs are saved below. Run the stage again to retry.
+              outputs are saved below.{canEdit && " Run the stage again to retry."}
             </p>
           )}
 
@@ -249,6 +254,8 @@ export default function StagePage() {
                   <ArrowRight />
                 </Link>
               </Button>
+            ) : !canEdit ? (
+              <p className="text-sm text-muted-foreground">Not approved yet.</p>
             ) : (
               <>
                 <Button size="lg" onClick={approve} disabled={approving || saving}>
@@ -264,7 +271,7 @@ export default function StagePage() {
 
           <div className="space-y-2">
             <SourceList sources={sources} />
-            {stageNum === EVIDENCE_STAGE && !isApproved && (
+            {canEdit && stageNum === EVIDENCE_STAGE && !isApproved && (
               <Disclosure title="Documents and web search">
                 <EvidenceInputs onBusyChange={setInputsBusy} />
                 <p className="mt-4 text-sm text-muted-foreground">

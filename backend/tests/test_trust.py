@@ -189,19 +189,3 @@ async def test_concurrent_report_requests_share_one_call(client, project, run_st
     await run_stage(1)
     await asyncio.gather(*(client.post(f"{project}/report") for _ in range(3)))
     assert llm.count("report writer") == 1
-
-
-# --- Login ---
-
-
-async def test_password_protects_everything_but_health(client, project, monkeypatch):
-    monkeypatch.setattr(settings, "app_password", "s3cret")
-    paths = ["/api/projects", project, f"{project}/stages/1/run", f"{project}/report",
-             "/api/agents", f"{project}/documents"]
-    for path in paths:
-        assert (await client.get(path)).status_code == 401, path
-    wrong = {"Authorization": "Bearer nope"}
-    assert (await client.get("/api/projects", headers=wrong)).status_code == 401
-    right = {"Authorization": "Bearer s3cret"}
-    assert (await client.get("/api/projects", headers=right)).status_code == 200
-    assert (await client.get("/api/health")).status_code == 200

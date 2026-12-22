@@ -29,6 +29,7 @@ class Project(BaseModel):
     research_question: str
     context: str = ""
     folder: str = ""
+    public: bool = False  # can visitors without the password read it?
     web_search: bool = True  # may Stage 2 agents search the web?
     last_source: int = 0  # highest source number ever used, so none is reused
     state: ProjectState = ProjectState.DRAFT

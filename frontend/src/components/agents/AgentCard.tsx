@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccess } from "@/lib/access";
 import { Pencil, Trash2 } from "lucide-react";
 import type { AgentConfig } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ function Toggle({
 }
 
 export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps) {
+  const { canEdit } = useAccess();
   return (
     <Card className={cn("transition-opacity", !agent.enabled && "opacity-60")}>
       <CardContent className="space-y-3 py-4">
@@ -61,11 +63,15 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
             </div>
             <p className="text-xs text-muted-foreground truncate">{agent.role}</p>
           </div>
-          <Toggle
-            enabled={agent.enabled}
-            onClick={() => onToggle(agent.id)}
-            label={agent.enabled ? "Disable agent" : "Enable agent"}
-          />
+          {canEdit ? (
+            <Toggle
+              enabled={agent.enabled}
+              onClick={() => onToggle(agent.id)}
+              label={agent.enabled ? "Disable agent" : "Enable agent"}
+            />
+          ) : (
+            !agent.enabled && <span className="text-xs text-muted-foreground">Off</span>
+          )}
         </div>
 
         {agent.perspective && (
@@ -74,7 +80,7 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
           </p>
         )}
 
-        <div className="flex items-center gap-1 pt-2 border-t">
+        {canEdit && <div className="flex items-center gap-1 pt-2 border-t">
           <Button
             type="button"
             size="sm"
@@ -94,7 +100,7 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
             <Trash2 />
             Delete
           </Button>
-        </div>
+        </div>}
       </CardContent>
     </Card>
   );

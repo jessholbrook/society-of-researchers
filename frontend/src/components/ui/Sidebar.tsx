@@ -8,9 +8,14 @@ import {
   Folder,
   Home,
   Lightbulb,
+  LogIn,
+  LogOut,
   Plus,
 } from "lucide-react";
+import { browseAsVisitor, useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
+import { PROJECT_RENAMED_EVENT } from "@/lib/project-context";
+import { hasPassword } from "@/lib/auth";
 import type { Project, ProjectState } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -33,11 +38,15 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const { canEdit, signIn } = useAccess();
   const [projects, setProjects] = useState<Project[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    api.listProjects().then(setProjects).catch(() => {});
+    const load = () => api.listProjects().then(setProjects).catch(() => {});
+    load();
+    window.addEventListener(PROJECT_RENAMED_EVENT, load);
+    return () => window.removeEventListener(PROJECT_RENAMED_EVENT, load);
   }, [pathname]);
 
   const toggleFolder = useCallback((folder: string) => {
@@ -158,13 +167,28 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           )}
         </nav>
 
-        <div className="px-3 py-3 border-t border-sidebar-border">
-          <Button asChild variant="secondary" size="sm" className="w-full">
-            <Link href="/projects/new" onClick={onClose}>
-              <Plus />
-              New Project
-            </Link>
-          </Button>
+        <div className="space-y-1 px-3 py-3 border-t border-sidebar-border">
+          {canEdit ? (
+            <>
+              <Button asChild variant="secondary" size="sm" className="w-full">
+                <Link href="/projects/new" onClick={onClose}>
+                  <Plus />
+                  New Project
+                </Link>
+              </Button>
+              {hasPassword() && (
+                <Button variant="ghost" size="sm" className="w-full" onClick={browseAsVisitor}>
+                  <LogOut />
+                  Sign out
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button variant="ghost" size="sm" className="w-full" onClick={signIn}>
+              <LogIn />
+              Sign in
+            </Button>
+          )}
         </div>
       </aside>
     </>

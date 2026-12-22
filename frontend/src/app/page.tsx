@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, FolderPlus, Loader2, Plus } from "lucide-react";
+import { useAccess } from "@/lib/access";
 import { api } from "@/lib/api";
 import type { Project, ProjectState } from "@/lib/types";
 import { stepName } from "@/lib/stages";
@@ -47,6 +48,7 @@ function StatusBadge({ state }: { state: ProjectState }) {
 }
 
 export default function HomePage() {
+  const { canEdit } = useAccess();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,16 +66,20 @@ export default function HomePage() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Manage your multi-agent research projects
+          <p className="text-sm text-muted-foreground mt-1 max-w-[60ch]">
+            {canEdit
+              ? "Manage your multi-agent research projects"
+              : "AI agents research a question from different angles, argue about what the evidence means, and critics attack the findings. A person approves each step. Open a project to see how it went."}
           </p>
         </div>
-        <Button asChild size="lg">
-          <Link href="/projects/new">
-            <Plus />
-            New Project
-          </Link>
-        </Button>
+        {canEdit && (
+          <Button asChild size="lg">
+            <Link href="/projects/new">
+              <Plus />
+              New Project
+            </Link>
+          </Button>
+        )}
       </div>
 
       {loading && (
@@ -95,16 +101,20 @@ export default function HomePage() {
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center text-center py-16">
             <FolderPlus className="size-10 text-muted-foreground mb-4" />
-            <h3 className="text-base font-medium mb-1">No projects yet</h3>
+            <h3 className="text-base font-medium mb-1">{canEdit ? "No projects yet" : "Nothing here yet"}</h3>
             <p className="text-sm text-muted-foreground mb-6 max-w-sm">
-              Create your first research project to get started.
+              {canEdit
+                ? "Create your first research project to get started."
+                : "No projects have been made public."}
             </p>
-            <Button asChild>
-              <Link href="/projects/new">
-                <Plus />
-                Create Project
-              </Link>
-            </Button>
+            {canEdit && (
+              <Button asChild>
+                <Link href="/projects/new">
+                  <Plus />
+                  Create Project
+                </Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -134,6 +144,7 @@ export default function HomePage() {
                   <span className="flex items-center gap-1.5">
                     <ChevronRight className="size-3.5" />
                     {project.current_stage}. {stepName(project)}
+                    {canEdit && project.public && " · Public"}
                   </span>
                   <span>
                     {new Date(project.created_at).toLocaleDateString()}

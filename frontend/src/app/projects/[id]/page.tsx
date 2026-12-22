@@ -10,6 +10,8 @@ import {
   Pencil,
   Play,
 } from "lucide-react";
+import { ProjectHeader } from "@/components/project/ProjectHeader";
+import { useAccess } from "@/lib/access";
 import { useProject } from "@/lib/project-context";
 import type { StageResult, StageStatus } from "@/lib/types";
 import { pipelineOf, type Stage } from "@/lib/stages";
@@ -141,6 +143,7 @@ function StageRow({
 
 export default function ProjectOverviewPage() {
   const { project } = useProject();
+  const { canEdit } = useAccess();
   const { stages, outputs } = pipelineOf(project);
 
   const resultsByStage = new Map(
@@ -152,12 +155,7 @@ export default function ProjectOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <header className="max-w-[72ch]">
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">{project.name}</h1>
-        <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {project.research_question}
-        </p>
-      </header>
+      <ProjectHeader />
 
       {project.state === "complete" && (
         <Card className="border-primary/30 bg-primary/5">
@@ -165,7 +163,9 @@ export default function ProjectOverviewPage() {
             <div>
               <h2 className="text-base font-semibold mb-1">Research Complete</h2>
               <p className="text-sm text-muted-foreground">
-                {outputs
+                {!canEdit
+                  ? "Every step has been approved. Read what came out of it."
+                  : outputs
                   ? "You've approved the findings. Make a report, brief, decision list or concepts."
                   : "All 6 stages have been approved. View your final research report."}
               </p>
@@ -173,7 +173,7 @@ export default function ProjectOverviewPage() {
             <Button asChild size="lg">
               <Link href={`/projects/${project.id}/report`}>
                 <FileText />
-                {outputs ? "Go to outputs" : "View report"}
+                {!canEdit ? "Read the results" : outputs ? "Go to outputs" : "View report"}
               </Link>
             </Button>
           </CardContent>

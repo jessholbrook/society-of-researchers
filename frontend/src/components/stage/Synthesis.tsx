@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, Pencil } from "lucide-react";
+import { useAccess } from "@/lib/access";
 import type { StageResult } from "@/lib/types";
 import type { Draft } from "@/lib/useSynthesisDraft";
 import { Button } from "@/components/ui/button";
@@ -28,10 +29,12 @@ export function Synthesis({
   onSave,
   onRestore,
 }: SynthesisProps) {
+  const { canEdit } = useAccess();
   const aiText = result.conflict_report?.synthesis ?? "";
   const { human_override: override, human_notes: notes } = result;
 
-  if (draft) {
+  // A draft can outlive signing out, since it is kept in the browser.
+  if (draft && canEdit) {
     return (
       <Section title="Synthesis">
         <div className="space-y-4 rounded-lg bg-card p-4 ring-1 ring-foreground/10">
@@ -85,15 +88,17 @@ export function Synthesis({
 
   return (
     <Section
-      title={override ? "Your synthesis" : "Synthesis"}
+      title={!override ? "Synthesis" : canEdit ? "Your synthesis" : "Researcher’s synthesis"}
       action={
-        <Button
-          variant="outline"
-          onClick={() => onDraftChange({ text: null, notes })}
-        >
-          <Pencil />
-          Edit or add a note
-        </Button>
+        canEdit && (
+          <Button
+            variant="outline"
+            onClick={() => onDraftChange({ text: null, notes })}
+          >
+            <Pencil />
+            Edit or add a note
+          </Button>
+        )
       }
     >
       <div className="space-y-4 rounded-lg bg-card p-4 ring-1 ring-foreground/10">
@@ -103,12 +108,12 @@ export function Synthesis({
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            There&apos;s no AI synthesis for this run. You can write your own.
+            There&apos;s no AI synthesis for this run.{canEdit && " You can write your own."}
           </p>
         )}
         {notes && (
           <div className="border-t pt-3 text-sm">
-            <p className="font-medium">Your note for later stages</p>
+            <p className="font-medium">{canEdit ? "Your" : "Researcher’s"} note for later stages</p>
             <p className="mt-1 max-w-[72ch] whitespace-pre-wrap text-muted-foreground">
               {notes}
             </p>
@@ -122,15 +127,17 @@ export function Synthesis({
             <p className="mt-2 max-w-[72ch] whitespace-pre-wrap leading-relaxed text-muted-foreground">
               <CitedText>{aiText}</CitedText>
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3"
-              onClick={onRestore}
-              disabled={saving}
-            >
-              Go back to the AI version
-            </Button>
+            {canEdit && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={onRestore}
+                disabled={saving}
+              >
+                Go back to the AI version
+              </Button>
+            )}
           </details>
         )}
       </div>

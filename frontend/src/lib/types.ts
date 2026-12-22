@@ -118,6 +118,8 @@ export interface Project {
   context: string;
   folder: string;
   web_search: boolean;
+  /** Visitors can read it without the password. */
+  public: boolean;
   steps: 4 | 6;
   state: ProjectState;
   current_stage: number;

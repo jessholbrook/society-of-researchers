@@ -6,9 +6,17 @@ export function setPassword(password: string) {
   localStorage.setItem(STORAGE_KEY, password);
 }
 
+export function clearPassword() {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+export function hasPassword(): boolean {
+  return localStorage.getItem(STORAGE_KEY) !== null;
+}
+
 /**
  * fetch() against the backend with the shared password attached. A 401 tells
- * the app shell to show the password screen.
+ * AccessProvider to show the sign-in screen.
  */
 export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
