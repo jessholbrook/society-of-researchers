@@ -24,7 +24,7 @@ With earlier models, a stage took ~2–4 minutes on demo settings and ~5–10 on
 
 - **Backend** — Python 3.13, FastAPI, SQLite on a Fly persistent volume, async Anthropic client. SSE streaming for live agent progress, with a 10-second keepalive ping during long conflict-detection calls.
 - **Frontend** — Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, [shadcn/ui](https://ui.shadcn.com/) primitives. Calls the Fly backend directly via `NEXT_PUBLIC_API_URL` (no Vercel proxy — eliminates serverless-timeout failure modes on long stage runs).
-- **Deployment** — Vercel auto-deploys frontend on every push to `main`; Fly is deployed via `fly deploy` from `backend/`. Custom domain `societyofresearchers.com` (apex + www) routes to Vercel.
+- **Deployment** — Vercel auto-deploys frontend on every push to `main`; a GitHub Actions workflow tests the backend and deploys it to Fly when `backend/` changes on `main`. Custom domain `societyofresearchers.com` (apex + www) routes to Vercel.
 
 ## The four steps
 
@@ -157,6 +157,8 @@ cd backend
 flyctl launch  # first time only — uses the bundled fly.toml
 flyctl deploy --remote-only
 ```
+
+After that, `.github/workflows/deploy-backend.yml` deploys it for you. It needs a repository secret named `FLY_API_TOKEN`, holding a deploy token for the app.
 
 Notes:
 - The machine sleeps when idle (`min_machines_running = 0`). `kill_timeout` and `SHUTDOWN_GRACE_SECONDS` in `fly.toml` give an in-flight run up to ~5 minutes to finish and save before a stop or deploy. Runs still going after that are lost.
