@@ -7,9 +7,6 @@ on:
   push:
     branches:
       - main
-      # Lets this pull request be tried against the real backend before it merges.
-      # Remove this line afterwards: it deploys to the live server.
-      - claude/nifty-franklin-nymb1k
     paths:
       - "backend/**"
       - ".github/workflows/deploy-backend.yml"
