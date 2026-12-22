@@ -1,8 +1,7 @@
 "use client";
 
-import { Pencil, Trash2, Zap } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { AgentConfig } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,9 +53,11 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
               <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
-              <Badge variant="secondary" className="text-[10px]">
-                Stage {agent.stage}: {STAGE_NAMES[agent.stage] || "Unknown"}
-              </Badge>
+              {agent.round === 2 && (
+                <Badge variant="secondary" className="text-[10px]">
+                  Critic
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-muted-foreground truncate">{agent.role}</p>
           </div>
@@ -71,33 +72,6 @@ export function AgentCard({ agent, onToggle, onEdit, onDelete }: AgentCardProps)
           <p className="text-xs text-muted-foreground line-clamp-2 italic">
             &quot;{agent.perspective}&quot;
           </p>
-        )}
-
-        <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Zap className="size-3" />
-            Temp: {agent.temperature.toFixed(1)}
-          </span>
-          <span>{agent.model}</span>
-        </div>
-
-        {agent.conflict_partners.length > 0 && (
-          <div>
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
-              Conflict Partners
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {agent.conflict_partners.map((partner) => (
-                <Badge
-                  key={partner}
-                  variant="outline"
-                  className="bg-destructive/10 text-destructive border-destructive/30 text-[10px]"
-                >
-                  {partner}
-                </Badge>
-              ))}
-            </div>
-          </div>
         )}
 
         <div className="flex items-center gap-1 pt-2 border-t">

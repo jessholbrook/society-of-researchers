@@ -1,12 +1,18 @@
 app = "sor-backend"
 primary_region = "sjc"
 
+# Stage runs outlive the browser tab that started them. When Fly stops an idle
+# machine (or deploys), give a run time to finish and save. 300s is Fly's maximum.
+kill_signal = "SIGINT"
+kill_timeout = 300
+
 [build]
   dockerfile = "Dockerfile"
 
 [env]
   PORT = "8000"
   DATABASE_PATH = "/data/sor.db"
+  SHUTDOWN_GRACE_SECONDS = "285"
 
 [http_service]
   internal_port = 8000

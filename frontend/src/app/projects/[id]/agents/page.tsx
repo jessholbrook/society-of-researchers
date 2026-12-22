@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import type { AgentConfig } from "@/lib/types";
-import { STAGE_NAMES } from "@/lib/types";
+import { useProject } from "@/lib/project-context";
+import { pipelineOf } from "@/lib/stages";
 import { AgentCard } from "@/components/agents/AgentCard";
 import { AgentConfigForm } from "@/components/agents/AgentConfigForm";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 export default function AgentsPage() {
   const params = useParams();
   const projectId = params.id as string;
+  const { project } = useProject();
 
   const [agents, setAgents] = useState<AgentConfig[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,10 +108,10 @@ export default function AgentsPage() {
     setAddingToStage(null);
   }, []);
 
-  const stages = [1, 2, 3, 4, 5, 6];
+  const { stages } = pipelineOf(project);
   const agentsByStage: Record<number, AgentConfig[]> = {};
-  stages.forEach((s) => {
-    agentsByStage[s] = agents.filter((a) => a.stage === s);
+  stages.forEach(({ num }) => {
+    agentsByStage[num] = agents.filter((a) => a.stage === num);
   });
 
   if (loading) {
@@ -143,7 +145,7 @@ export default function AgentsPage() {
         </Card>
       )}
 
-      {stages.map((stageNum) => (
+      {stages.map(({ num: stageNum, name }) => (
         <Card key={stageNum}>
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
@@ -151,7 +153,7 @@ export default function AgentsPage() {
                 <span className="inline-flex items-center justify-center size-6 rounded-full bg-primary/15 text-primary text-xs font-bold">
                   {stageNum}
                 </span>
-                <CardTitle className="text-sm">{STAGE_NAMES[stageNum]}</CardTitle>
+                <CardTitle className="text-sm">{name}</CardTitle>
                 <span className="text-xs text-muted-foreground">
                   {agentsByStage[stageNum].length} agent
                   {agentsByStage[stageNum].length !== 1 ? "s" : ""}
@@ -192,6 +194,7 @@ export default function AgentsPage() {
       <Dialog open={showForm} onOpenChange={(open) => !open && handleCancel()}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <AgentConfigForm
+            stages={stages}
             agent={
               editingAgent
                 ? editingAgent
@@ -203,15 +206,13 @@ export default function AgentsPage() {
                     perspective: "",
                     system_prompt: "",
                     stage: addingToStage,
-                    temperature: 0.7,
-                    model: "claude-sonnet-4-6",
                     conflict_partners: [],
                     enabled: true,
+                    round: 1,
                     project_id: projectId,
                   } as AgentConfig)
                 : null
             }
-            availableAgents={agents}
             onSave={handleSave}
             onCancel={handleCancel}
           />

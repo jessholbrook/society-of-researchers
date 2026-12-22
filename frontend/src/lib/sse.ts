@@ -1,206 +1,158 @@
 import { api } from "./api";
-import type { StageResult } from "./types";
+import { authFetch } from "./auth";
+import type { Source, ConflictReport } from "./types";
+
+interface AgentEvent {
+  agent_id: string;
+  agent_name: string;
+}
+
+export type AgentStartEvent = AgentEvent & { round?: 1 | 2; waiting?: boolean };
+
+export type AgentCompleteEvent = AgentEvent & {
+  content: string;
+  sources: Source[];
+  searches: string[];
+};
 
 export interface SSECallbacks {
-  onAgentStart?: (data: { agent_id: string; agent_name: string }) => void;
-  onAgentComplete?: (data: any) => void;
-  onAgentError?: (data: any) => void;
-  onConflictStart?: () => void;
-  onConflictComplete?: (data: any) => void;
-  onStageComplete?: (data: any) => void;
+  onStageStart?: () => void;
+  onAgentStart?: (data: AgentStartEvent) => void;
+  onAgentComplete?: (data: AgentCompleteEvent) => void;
+  onAgentError?: (data: AgentEvent & { error: string }) => void;
+  onConflictComplete?: (data: ConflictReport) => void;
+  /** The run finished and its result is saved. */
+  onStageComplete?: () => void;
+  /** The run failed, or could not be started. Nothing new was saved. */
   onError?: (error: Error) => void;
 }
 
+const RECONNECT_DELAY_MS = 3000;
+const MAX_FAILED_RECONNECTS = 20;
+
 /**
- * Runs a stage via the backend SSE endpoint. Uses fetch + ReadableStream
- * instead of EventSource so we can read HTTP status codes and error bodies
- * (EventSource hides these and only reports a generic connection failure).
+ * Runs a stage, or joins it if it is already running, and reports progress.
  *
- * If the SSE stream drops mid-flight (browser tab throttling, transient
- * network blip, intermediate proxy with idle-timeout), the orchestrator
- * keeps running on the server. We poll the stage state for up to 90s after
- * a drop and synthesize the missing events when the server reports the
- * stage as complete — so the user doesn't have to manually refresh.
+ * The run belongs to the server. If the connection drops we rejoin, and the
+ * server replays the run's events from the start. If the run ended while we
+ * were away, the saved result tells us how it went.
+ *
+ * With `attach` we only ever join an existing run, never start one.
+ *
+ * Uses fetch + ReadableStream rather than EventSource, which hides HTTP
+ * status codes and can't send an Authorization header.
  */
 export function runStageSSE(
   projectId: string,
   stageNum: number,
-  callbacks: SSECallbacks
+  callbacks: SSECallbacks,
+  { attach = false }: { attach?: boolean } = {}
 ): () => void {
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
-  const url = `${apiBase}/api/projects/${projectId}/stages/${stageNum}/run`;
   const controller = new AbortController();
-  const seenAgentIds = new Set<string>();
-  const completedAgentIds = new Set<string>();
-  let conflictStarted = false;
+  const { signal } = controller;
+  const path = `/api/projects/${projectId}/stages/${stageNum}/run`;
+  let resultId: string | null = null;
 
-  // Recovery: when the SSE stream drops without stage_complete, the backend
-  // very likely finished the work anyway. Poll for the persisted result and
-  // replay any events the client missed before falling back to an error.
-  async function recoverFromDrop(reason: string) {
-    const deadline = Date.now() + 90_000;
-    let lastResult: StageResult | null = null;
-    while (Date.now() < deadline && !controller.signal.aborted) {
-      try {
-        lastResult = await api.getStageResult(projectId, stageNum);
-      } catch {
-        lastResult = null;
+  /** Returns true once the run has reached its end. */
+  function dispatch(event: string, data: unknown): boolean {
+    switch (event) {
+      case "stage_start":
+        resultId = (data as { stage_result_id: string }).stage_result_id;
+        callbacks.onStageStart?.();
+        return false;
+      case "agent_start":
+        callbacks.onAgentStart?.(data as AgentStartEvent);
+        return false;
+      case "agent_complete":
+        callbacks.onAgentComplete?.(data as AgentCompleteEvent);
+        return false;
+      case "agent_error":
+        callbacks.onAgentError?.(data as AgentEvent & { error: string });
+        return false;
+      case "conflict_complete":
+        callbacks.onConflictComplete?.(data as ConflictReport);
+        return false;
+      case "stage_complete": {
+        const { error } = data as { error?: string };
+        if (error) callbacks.onError?.(new Error(error));
+        else callbacks.onStageComplete?.();
+        return true;
       }
-      if (lastResult && lastResult.status === "complete") break;
-      if (lastResult && lastResult.status === "approved") break;
-      // Wait before next poll; status is still running on the server.
-      await new Promise((r) => setTimeout(r, 4000));
+      default:
+        return false;
     }
-    if (controller.signal.aborted) return;
+  }
 
-    if (lastResult && (lastResult.status === "complete" || lastResult.status === "approved")) {
-      // Replay any agent_complete events we never received.
-      for (const output of lastResult.agent_outputs ?? []) {
-        if (!completedAgentIds.has(output.agent_id)) {
-          if (output.status === "error") {
-            callbacks.onAgentError?.({
-              agent_id: output.agent_id,
-              agent_name: output.agent_name,
-              stage: output.stage,
-              error: output.error || "Unknown error",
-            });
-          } else {
-            callbacks.onAgentComplete?.({
-              agent_id: output.agent_id,
-              agent_name: output.agent_name,
-              stage: output.stage,
-              content: output.content,
-              claims: output.claims,
-            });
-          }
+  /** Reads events until the run ends (true) or the stream does (false). */
+  async function consume(body: ReadableStream<Uint8Array>): Promise<boolean> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      // The server separates lines with \r\n, and a chunk can end mid-pair.
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+      let end: number;
+      while ((end = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        let event = "";
+        let data = "";
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) data = line.slice(5).trim();
         }
+        if (event && data && dispatch(event, JSON.parse(data))) return true;
       }
-
-      if (!conflictStarted) callbacks.onConflictStart?.();
-      if (lastResult.conflict_report) {
-        callbacks.onConflictComplete?.(lastResult.conflict_report);
-      }
-      callbacks.onStageComplete?.({
-        project_id: projectId,
-        stage_number: stageNum,
-        status: lastResult.status,
-        agent_outputs: lastResult.agent_outputs?.length ?? 0,
-        agreements: lastResult.conflict_report?.agreements?.length ?? 0,
-        disagreements: lastResult.conflict_report?.disagreements?.length ?? 0,
-      });
-      return;
     }
+  }
 
-    // Backend genuinely didn't finish — surface the original drop reason.
-    callbacks.onError?.(
-      new Error(
-        `${reason} The server is still working on this stage — refresh the page in a minute to check.`
-      )
-    );
+  /** The run is over but we missed the ending. Work out how it went. */
+  async function settle() {
+    const saved = await api.getStageResult(projectId, stageNum);
+    if (signal.aborted) return;
+    if (!resultId || saved?.id === resultId) callbacks.onStageComplete?.();
+    else {
+      callbacks.onError?.(
+        new Error("The run ended before it could save a result. Run the stage again.")
+      );
+    }
   }
 
   (async () => {
-    let res: Response;
-    try {
-      res = await fetch(url, { signal: controller.signal });
-    } catch (err: any) {
-      if (err.name === "AbortError") return;
-      callbacks.onError?.(new Error(`Unable to reach the server: ${err.message}`));
-      return;
-    }
-
-    if (!res.ok) {
-      let message = `Request failed with status ${res.status}`;
+    let joining = attach;
+    let failures = 0;
+    while (!signal.aborted) {
       try {
-        const body = await res.json();
-        if (body?.detail) message = body.detail;
-      } catch {
-        // response body wasn't JSON; keep the generic status message
-      }
-      callbacks.onError?.(new Error(message));
-      return;
-    }
-
-    if (!res.body) {
-      callbacks.onError?.(new Error("Response has no body"));
-      return;
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let stageCompleted = false;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        // SSE frames are separated by a blank line (\n\n)
-        let frameEnd: number;
-        while ((frameEnd = buffer.indexOf("\n\n")) !== -1) {
-          const frame = buffer.slice(0, frameEnd);
-          buffer = buffer.slice(frameEnd + 2);
-
-          let eventName: string | null = null;
-          let data = "";
-          for (const line of frame.split("\n")) {
-            if (line.startsWith(":")) continue; // SSE comment/ping
-            if (line.startsWith("event:")) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith("data:")) {
-              data = line.slice(5).trim();
-            }
-          }
-          if (!eventName) continue;
-
-          let parsed: any = null;
-          if (data) {
-            try {
-              parsed = JSON.parse(data);
-            } catch {
-              continue;
-            }
-          }
-
-          switch (eventName) {
-            case "agent_start":
-              if (parsed?.agent_id) seenAgentIds.add(parsed.agent_id);
-              callbacks.onAgentStart?.(parsed);
-              break;
-            case "agent_complete":
-              if (parsed?.agent_id) completedAgentIds.add(parsed.agent_id);
-              callbacks.onAgentComplete?.(parsed);
-              break;
-            case "agent_error":
-              if (parsed?.agent_id) completedAgentIds.add(parsed.agent_id);
-              callbacks.onAgentError?.(parsed);
-              break;
-            case "conflict_start":
-              conflictStarted = true;
-              callbacks.onConflictStart?.();
-              break;
-            case "conflict_complete":
-              callbacks.onConflictComplete?.(parsed);
-              break;
-            case "stage_complete":
-              stageCompleted = true;
-              callbacks.onStageComplete?.(parsed);
-              return;
-          }
+        const res = await authFetch(joining ? `${path}?attach=true` : path, { signal });
+        if (joining && res.status === 409) return await settle();
+        if (res.ok && res.body) {
+          joining = true;
+          failures = 0;
+          if (await consume(res.body)) return;
+        } else if (!joining || res.status < 500) {
+          const body = await res.json().catch(() => null);
+          callbacks.onError?.(
+            new Error(body?.detail ?? `Request failed with status ${res.status}`)
+          );
+          return;
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        if (!joining) {
+          const message = err instanceof Error ? err.message : String(err);
+          callbacks.onError?.(new Error(`Unable to reach the server: ${message}`));
+          return;
         }
       }
-
-      // Stream ended cleanly but the server never sent stage_complete.
-      // Try to recover from the persisted state.
-      if (!stageCompleted) {
-        await recoverFromDrop("Connection dropped before the stage finished.");
+      if (++failures > MAX_FAILED_RECONNECTS) {
+        callbacks.onError?.(
+          new Error("Lost contact with the server. The run may still finish; reload to check.")
+        );
+        return;
       }
-    } catch (err: any) {
-      if (err.name === "AbortError") return;
-      // Stream interrupted. Try recovery before falling back to error.
-      await recoverFromDrop(`Stream interrupted: ${err.message}.`);
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
     }
   })();
 

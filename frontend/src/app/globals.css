@@ -61,27 +61,6 @@
   border-radius: 2px;
 }
 
-/* Pulse animation for running status */
-@keyframes status-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-.animate-status-pulse {
-  animation: status-pulse 1.5s ease-in-out infinite;
-}
-
-/* Tab underline transition */
-.tab-active {
-  border-bottom: 2px solid var(--primary);
-}
-
-/* Glow effect for current stage */
-.stage-glow {
-  box-shadow:
-    0 0 20px color-mix(in oklab, var(--primary) 18%, transparent),
-    0 0 40px color-mix(in oklab, var(--primary) 8%, transparent);
-}
-
 :root {
   --brand: #ff6b6b;
   --canvas: #ffedd5;
@@ -164,4 +143,223 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Markdown written by agents */
+.agent-output {
+  max-width: 72ch;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.agent-output > * + * {
+  margin-top: 0.75rem;
+}
+.agent-output :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.agent-output :is(h1, h2) {
+  font-size: 0.9375rem;
+  margin-top: 1.5rem;
+}
+.agent-output > :first-child {
+  margin-top: 0;
+}
+.agent-output :is(ul, ol) {
+  padding-left: 1.25rem;
+}
+.agent-output ul {
+  list-style: disc;
+}
+.agent-output ol {
+  list-style: decimal;
+}
+.agent-output li + li {
+  margin-top: 0.25rem;
+}
+.agent-output a {
+  text-decoration: underline;
+}
+.agent-output blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+}
+.agent-output table {
+  display: block;
+  overflow-x: auto;
+}
+.agent-output :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+}
+.agent-output :is(pre, code) {
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+}
+
+/* Reports and other written outputs, rendered from Markdown. */
+.report-content > * {
+  max-width: 72ch;
+}
+.report-content h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--foreground);
+  margin-top: 3rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.report-content h1:first-child {
+  margin-top: 0;
+}
+
+.report-content h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--foreground);
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+
+.report-content h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--foreground);
+  margin-top: 2rem;
+  margin-bottom: 0.6rem;
+  line-height: 1.4;
+}
+
+.report-content p {
+  font-size: 0.925rem;
+  color: var(--muted-foreground);
+  line-height: 1.8;
+  margin-bottom: 1.15rem;
+}
+
+.report-content strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.report-content em {
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+  font-style: italic;
+}
+
+.report-content ul,
+.report-content ol {
+  margin-top: 0.5rem;
+  margin-bottom: 1.5rem;
+  padding-left: 1.25rem;
+}
+
+.report-content ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+.report-content ul > li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.report-content ul > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.65em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.report-content ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+
+.report-content ol > li {
+  padding-left: 0.35rem;
+}
+
+.report-content ol > li::marker {
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.report-content li {
+  font-size: 0.925rem;
+  color: var(--muted-foreground);
+  line-height: 1.75;
+  margin-bottom: 0.5rem;
+}
+
+.report-content li strong {
+  color: var(--foreground);
+}
+
+.report-content hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--border), transparent);
+  margin: 2.5rem 0;
+}
+
+.report-content a {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 1px solid color-mix(in oklab, var(--primary) 40%, transparent);
+  transition: border-color 0.15s;
+}
+.report-content a:hover {
+  border-bottom-color: var(--primary);
+}
+
+.report-content blockquote {
+  border-left: 3px solid var(--primary);
+  background: var(--muted);
+  padding: 0.75rem 1.25rem;
+  margin: 1.25rem 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.report-content blockquote p {
+  color: var(--muted-foreground);
+  font-style: italic;
+  margin-bottom: 0;
+}
+
+.report-content table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-size: 0.875rem;
+}
+.report-content th,
+.report-content td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.report-content code {
+  background: var(--muted);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font-size: 0.85em;
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
 }

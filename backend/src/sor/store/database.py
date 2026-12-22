@@ -6,6 +6,7 @@ from pathlib import Path
 
 import aiosqlite
 
+from ..config import DEFAULT_MODEL
 from ..models import (
     AgentConfig,
     AgentOutput,
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS agents (
     system_prompt TEXT NOT NULL,
     stage INTEGER NOT NULL,
     temperature REAL DEFAULT 0.7,
-    model TEXT DEFAULT 'claude-sonnet-4-6',
+    model TEXT NOT NULL,
     conflict_partners TEXT DEFAULT '[]',
     enabled INTEGER DEFAULT 1,
     project_id TEXT,
@@ -83,6 +84,15 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS outputs (
+    project_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    content TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY (project_id, kind)
+);
 """
 
 
@@ -99,6 +109,43 @@ class Database:
             columns = {row[1] for row in await cursor.fetchall()}
             if "folder" not in columns:
                 await db.execute("ALTER TABLE projects ADD COLUMN folder TEXT DEFAULT ''")
+
+            # Migrate: persisted reports. `revision` counts changes to stage
+            # content; a report is out of date once it no longer matches.
+            for column, definition in {
+                "report": "TEXT DEFAULT NULL",
+                "report_generated_at": "TEXT DEFAULT NULL",
+                "report_revision": "INTEGER DEFAULT NULL",
+                "revision": "INTEGER NOT NULL DEFAULT 0",
+                "web_search": "INTEGER NOT NULL DEFAULT 1",
+                "last_source": "INTEGER NOT NULL DEFAULT 0",
+                "steps": "INTEGER NOT NULL DEFAULT 6",
+            }.items():
+                if column not in columns:
+                    await db.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
+
+            cursor = await db.execute("PRAGMA table_info(stage_results)")
+            if "kept_sources" not in {row[1] for row in await cursor.fetchall()}:
+                await db.execute(
+                    "ALTER TABLE stage_results ADD COLUMN kept_sources TEXT NOT NULL DEFAULT '[]'"
+                )
+
+            # Migrate: what each agent read
+            cursor = await db.execute("PRAGMA table_info(agent_outputs)")
+            columns = {row[1] for row in await cursor.fetchall()}
+            for column in ("sources", "searches"):
+                if column not in columns:
+                    await db.execute(
+                        f"ALTER TABLE agent_outputs ADD COLUMN {column} TEXT NOT NULL DEFAULT '[]'"
+                    )
+
+            # Migrate: critics, which run in a second round
+            for table in ("agents", "agent_outputs"):
+                cursor = await db.execute(f"PRAGMA table_info({table})")
+                if "round" not in {row[1] for row in await cursor.fetchall()}:
+                    await db.execute(
+                        f"ALTER TABLE {table} ADD COLUMN round INTEGER NOT NULL DEFAULT 1"
+                    )
 
             # Migrate: seed new surprise-focused agents if missing
             cursor = await db.execute(
@@ -149,6 +196,12 @@ class Database:
                                  int(agent.enabled), project_id),
                             )
 
+            # Migrate: agents still on the previous default model. No screen
+            # offers a choice of model, so nobody picked it on purpose.
+            await db.execute(
+                "UPDATE agents SET model = ? WHERE model = 'claude-sonnet-4-6'", (DEFAULT_MODEL,)
+            )
+
             await db.commit()
 
     def _connect(self) -> aiosqlite.Connection:
@@ -159,10 +212,10 @@ class Database:
     async def create_project(self, project: Project) -> Project:
         async with self._connect() as db:
             await db.execute(
-                "INSERT INTO projects (id, name, research_question, context, folder, state, current_stage, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO projects (id, name, research_question, context, folder, state, steps, current_stage, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (project.id, project.name, project.research_question, project.context,
-                 project.folder, project.state, project.current_stage, project.created_at, project.updated_at),
+                 project.folder, project.state, project.steps, project.current_stage, project.created_at, project.updated_at),
             )
             await db.commit()
         return project
@@ -177,7 +230,8 @@ class Database:
             project = Project(
                 id=row["id"], name=row["name"], research_question=row["research_question"],
                 context=row["context"], folder=row["folder"] or "",
-                state=ProjectState(row["state"]),
+                web_search=bool(row["web_search"]), last_source=row["last_source"],
+                state=ProjectState(row["state"]), steps=row["steps"],
                 current_stage=row["current_stage"], created_at=row["created_at"],
                 updated_at=row["updated_at"],
             )
@@ -194,7 +248,8 @@ class Database:
                 p = Project(
                     id=row["id"], name=row["name"], research_question=row["research_question"],
                     context=row["context"], folder=row["folder"] or "",
-                    state=ProjectState(row["state"]),
+                    web_search=bool(row["web_search"]), last_source=row["last_source"],
+                    state=ProjectState(row["state"]), steps=row["steps"],
                     current_stage=row["current_stage"], created_at=row["created_at"],
                     updated_at=row["updated_at"],
                 )
@@ -213,6 +268,9 @@ class Database:
 
     async def delete_project(self, project_id: str) -> None:
         async with self._connect() as db:
+            # SQLite doesn't enforce the schema's cascades unless told to, so be explicit.
+            for table in ("documents", "agent_outputs", "stage_results", "agents", "outputs"):
+                await db.execute(f"DELETE FROM {table} WHERE project_id = ?", (project_id,))
             await db.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             await db.commit()
 
@@ -231,6 +289,7 @@ class Database:
                 status=StageStatus(row["status"]),
                 conflict_report=json.loads(row["conflict_report"]) if row["conflict_report"] else None,
                 human_override=row["human_override"], human_notes=row["human_notes"],
+                kept_sources=json.loads(row["kept_sources"]),
                 approved_at=row["approved_at"], created_at=row["created_at"],
             )
             # Load agent outputs
@@ -242,7 +301,8 @@ class Database:
                 AgentOutput(
                     id=r["id"], agent_id=r["agent_id"], agent_name=r["agent_name"],
                     stage=r["stage"], project_id=r["project_id"], content=r["content"],
-                    claims=json.loads(r["claims"]), status=r["status"], error=r["error"],
+                    claims=json.loads(r["claims"]), sources=json.loads(r["sources"]),
+                    searches=json.loads(r["searches"]), round=r["round"], status=r["status"], error=r["error"],
                     created_at=r["created_at"],
                 )
                 for r in out_rows
@@ -265,6 +325,7 @@ class Database:
                 status=StageStatus(row["status"]),
                 conflict_report=json.loads(row["conflict_report"]) if row["conflict_report"] else None,
                 human_override=row["human_override"], human_notes=row["human_notes"],
+                kept_sources=json.loads(row["kept_sources"]),
                 approved_at=row["approved_at"], created_at=row["created_at"],
             )
             out_cursor = await db.execute(
@@ -275,7 +336,8 @@ class Database:
                 AgentOutput(
                     id=r["id"], agent_id=r["agent_id"], agent_name=r["agent_name"],
                     stage=r["stage"], project_id=r["project_id"], content=r["content"],
-                    claims=json.loads(r["claims"]), status=r["status"], error=r["error"],
+                    claims=json.loads(r["claims"]), sources=json.loads(r["sources"]),
+                    searches=json.loads(r["searches"]), round=r["round"], status=r["status"], error=r["error"],
                     created_at=r["created_at"],
                 )
                 for r in out_rows
@@ -283,24 +345,42 @@ class Database:
             return sr
 
     async def save_stage_result(self, sr: StageResult) -> None:
+        """Save a stage run. The researcher's own text survives a re-run."""
         conflict_json = sr.conflict_report.model_dump_json() if sr.conflict_report else None
         async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT human_override, human_notes FROM stage_results "
+                "WHERE project_id = ? AND stage_number = ?",
+                (sr.project_id, sr.stage_number),
+            )
+            previous = await cursor.fetchone()
+            if previous:
+                sr.human_override, sr.human_notes = previous[0], previous[1] or ""
             await db.execute(
                 "INSERT OR REPLACE INTO stage_results "
-                "(id, project_id, stage_number, status, conflict_report, human_override, human_notes, approved_at, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(id, project_id, stage_number, status, conflict_report, human_override, human_notes, kept_sources, approved_at, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (sr.id, sr.project_id, sr.stage_number, sr.status, conflict_json,
-                 sr.human_override, sr.human_notes, sr.approved_at, sr.created_at),
+                 sr.human_override, sr.human_notes,
+                 json.dumps([s.model_dump() for s in sr.kept_sources]), sr.approved_at, sr.created_at),
             )
             for out in sr.agent_outputs:
                 await db.execute(
                     "INSERT OR REPLACE INTO agent_outputs "
-                    "(id, agent_id, agent_name, stage, project_id, stage_result_id, content, claims, status, error, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, agent_id, agent_name, stage, project_id, stage_result_id, content, claims, sources, searches, round, status, error, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (out.id, out.agent_id, out.agent_name, out.stage, out.project_id, sr.id,
                      out.content, json.dumps([c.model_dump() for c in out.claims]),
-                     out.status, out.error, out.created_at),
+                     json.dumps([s.model_dump() for s in out.sources]), json.dumps(out.searches),
+                     out.round, out.status, out.error, out.created_at),
                 )
+            numbers = [int(s.id[1:]) for out in sr.agent_outputs for s in out.sources]
+            await db.execute(
+                "UPDATE projects SET last_source = MAX(last_source, ?) WHERE id = ?",
+                (max(numbers, default=0), sr.project_id),
+            )
+            await self._bump_revision(db, sr.project_id)
             await db.commit()
 
     async def update_stage_result(self, project_id: str, stage_number: int, **fields: object) -> None:
@@ -312,18 +392,81 @@ class Database:
             await db.execute(
                 f"UPDATE stage_results SET {sets} WHERE project_id = ? AND stage_number = ?", vals
             )
+            await self._bump_revision(db, project_id)
             await db.commit()
+
+    @staticmethod
+    async def _bump_revision(db: aiosqlite.Connection, project_id: str) -> None:
+        await db.execute("UPDATE projects SET revision = revision + 1 WHERE id = ?", (project_id,))
+
+    # --- Reports ---
+
+    async def get_revision(self, project_id: str) -> int:
+        async with self._connect() as db:
+            cursor = await db.execute("SELECT revision FROM projects WHERE id = ?", (project_id,))
+            row = await cursor.fetchone()
+            return row[0] if row else 0
+
+    async def save_report(
+        self, project_id: str, report: str, generated_at: str, revision: int
+    ) -> None:
+        async with self._connect() as db:
+            await db.execute(
+                "UPDATE projects SET report = ?, report_generated_at = ?, report_revision = ? "
+                "WHERE id = ?",
+                (report, generated_at, revision, project_id),
+            )
+            await db.commit()
+
+    async def get_report(self, project_id: str) -> dict | None:
+        async with self._connect() as db:
+            cursor = await db.execute(
+                "SELECT report, report_generated_at, report_revision != revision "
+                "FROM projects WHERE id = ? AND report IS NOT NULL",
+                (project_id,),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return {"report": row[0], "generated_at": row[1], "stale": bool(row[2])}
+
+    # --- Outputs other than the report ---
+
+    async def save_output(
+        self, project_id: str, kind: str, content: str, generated_at: str, revision: int
+    ) -> None:
+        async with self._connect() as db:
+            await db.execute(
+                "INSERT OR REPLACE INTO outputs (project_id, kind, content, generated_at, revision) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (project_id, kind, content, generated_at, revision),
+            )
+            await db.commit()
+
+    async def get_output(self, project_id: str, kind: str) -> dict | None:
+        """Same shape as get_report."""
+        async with self._connect() as db:
+            cursor = await db.execute(
+                "SELECT o.content, o.generated_at, o.revision != p.revision "
+                "FROM outputs o JOIN projects p ON p.id = o.project_id "
+                "WHERE o.project_id = ? AND o.kind = ?",
+                (project_id, kind),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            return {"report": row[0], "generated_at": row[1], "stale": bool(row[2])}
 
     # --- Agents ---
 
     async def create_agent(self, agent: AgentConfig) -> AgentConfig:
         async with self._connect() as db:
             await db.execute(
-                "INSERT INTO agents (id, name, role, perspective, system_prompt, stage, temperature, model, conflict_partners, enabled, project_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO agents (id, name, role, perspective, system_prompt, stage, temperature, model, conflict_partners, enabled, round, project_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (agent.id, agent.name, agent.role, agent.perspective, agent.system_prompt,
                  agent.stage, agent.temperature, agent.model,
-                 json.dumps(agent.conflict_partners), int(agent.enabled), agent.project_id),
+                 json.dumps(agent.conflict_partners), int(agent.enabled), agent.round, agent.project_id),
             )
             await db.commit()
         return agent
@@ -348,7 +491,7 @@ class Database:
             params.append(project_id)
         else:
             query += " AND project_id IS NULL"
-        query += " ORDER BY stage, name"
+        query += " ORDER BY stage, round, name"
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(query, params)
@@ -374,9 +517,14 @@ class Database:
             await db.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
             await db.commit()
 
-    async def clone_defaults_for_project(self, project_id: str) -> list[AgentConfig]:
-        """Clone all global default agents for a specific project."""
+    async def clone_defaults_for_project(self, project: Project) -> list[AgentConfig]:
+        """Give a new project its own copy of the default agents."""
+        from ..engine.findings import FINDINGS_AGENTS, FINDINGS_STAGE
+
+        project_id = project.id
         defaults = await self.list_agents(project_id=None)
+        if project.steps == 4:
+            defaults = [a for a in defaults if a.stage < FINDINGS_STAGE] + FINDINGS_AGENTS
         cloned = []
         for agent in defaults:
             clone = agent.model_copy(update={"id": agent.id + f"-{project_id[:6]}", "project_id": project_id})
@@ -391,7 +539,7 @@ class Database:
             perspective=row["perspective"], system_prompt=row["system_prompt"],
             stage=row["stage"], temperature=row["temperature"], model=row["model"],
             conflict_partners=json.loads(row["conflict_partners"]),
-            enabled=bool(row["enabled"]), project_id=row["project_id"],
+            enabled=bool(row["enabled"]), round=row["round"], project_id=row["project_id"],
         )
 
     # --- Documents ---
@@ -425,23 +573,20 @@ class Database:
             rows = await cursor.fetchall()
             return [dict(r) for r in rows]
 
-    async def delete_document(self, doc_id: str) -> None:
+    async def delete_document(self, project_id: str, doc_id: str) -> None:
         async with self._connect() as db:
-            await db.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+            await db.execute(
+                "DELETE FROM documents WHERE id = ? AND project_id = ?", (doc_id, project_id)
+            )
             await db.commit()
 
-    async def get_documents_text(self, project_id: str) -> str:
-        """Return concatenated extracted text from all documents for a project."""
+    async def get_documents(self, project_id: str) -> list[dict]:
+        """Return the id, filename and text of every document in a project."""
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
-                "SELECT filename, extracted_text FROM documents WHERE project_id = ? ORDER BY created_at",
+                "SELECT id, filename, extracted_text FROM documents "
+                "WHERE project_id = ? ORDER BY created_at, id",
                 (project_id,),
             )
-            rows = await cursor.fetchall()
-            if not rows:
-                return ""
-            parts = []
-            for r in rows:
-                parts.append(f"## {r['filename']}\n{r['extracted_text']}")
-            return "\n\n".join(parts)
+            return [dict(r) for r in await cursor.fetchall()]

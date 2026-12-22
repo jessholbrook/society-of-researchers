@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from .agent import AgentConfig, AgentOutput
+from .agent import AgentConfig, AgentOutput, Source
 from .conflict import ConflictReport
 
 
@@ -35,13 +35,11 @@ STAGE_NAMES: dict[int, str] = {
     6: "Prototype & Intervention Design",
 }
 
-STAGE_DESCRIPTIONS: dict[int, str] = {
-    1: "Define the research question, scope, and stakeholder landscape.",
-    2: "Identify and gather evidence from multiple sources.",
-    3: "Analyze evidence through multiple lenses, surface patterns and conflicts.",
-    4: "Synthesize findings into actionable insights with confidence levels.",
-    5: "Generate tailored deliverables for different audiences.",
-    6: "Design interventions and prototypes grounded in research findings.",
+FOUR_STEP_NAMES: dict[int, str] = {
+    1: "Framing",
+    2: "Evidence",
+    3: "Findings",
+    4: "Outputs",
 }
 
 
@@ -61,5 +59,7 @@ class StageResult(BaseModel):
     conflict_report: ConflictReport | None = None
     human_override: str | None = None
     human_notes: str = ""
+    # Sources the researcher's text cites that came from an earlier run.
+    kept_sources: list[Source] = Field(default_factory=list)
     approved_at: str | None = None
     created_at: str = Field(default_factory=_now_iso)
