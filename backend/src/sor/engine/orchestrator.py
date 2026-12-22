@@ -25,12 +25,26 @@ from ..config import settings
 from ..store.database import Database
 from .conflict_detector import detect_conflicts
 from .context import stage_findings
-from .llm_client import LLMClient, LLMError
-from .sources import SourceRegistry, collect_sources, format_sources, tags_in
+from .llm_client import Completion, LLMClient, LLMError
+from .sources import (
+    SourceRegistry,
+    collect_sources,
+    count_typed_citations,
+    format_sources,
+    tags_in,
+)
 
 logger = logging.getLogger(__name__)
 
 EVIDENCE_STAGE = 2
+
+_REDO_NOTE = (
+    "\n\n# Citing\n"
+    "An earlier attempt at this task typed its citations by hand, as bracketed numbers like "
+    "[3-12]. Those can't be traced to a source, so the evidence was lost. Don't type any "
+    "reference numbers, footnotes or source lists. Use the built-in citations, which attach "
+    "the source to each sentence that relies on it."
+)
 
 
 def _evidence_rules(stage_number: int, has_documents: bool, can_search: bool) -> str:
@@ -295,6 +309,21 @@ class StageOrchestrator:
             cited = tags_in(f"{old.human_override or ''} {old.human_notes}")
             new.kept_sources = [s for i, s in collect_sources([old]).items() if i in cited]
 
+    async def _research(self, user_message: str, **kwargs) -> Completion:
+        """Ask once more if the agent typed most of its citations itself."""
+        first = await self._llm.research(user_message=user_message, **kwargs)
+        typed = count_typed_citations(first)
+        if typed <= sum(bool(p.citations) for p in first.parts):
+            return first
+        logger.warning("An agent typed %d citations by hand, asking again", typed)
+        try:
+            second = await self._llm.research(user_message=user_message + _REDO_NOTE, **kwargs)
+        except LLMError as exc:
+            logger.warning("The second try failed, keeping the first: %s", exc)
+            return first
+        cites = any(p.citations for p in second.parts)
+        return second if cites and count_typed_citations(second) < typed else first
+
     async def _run_single_agent(
         self,
         agent: AgentConfig,
@@ -318,7 +347,7 @@ class StageOrchestrator:
             AgentOutput with status "complete" on success or "error" on failure.
         """
         try:
-            completion = await self._llm.research(
+            completion = await self._research(
                 system_prompt=agent.system_prompt,
                 user_message=user_message,
                 model=settings.agent_model or agent.model,

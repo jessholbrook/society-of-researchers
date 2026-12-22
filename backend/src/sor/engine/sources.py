@@ -31,6 +31,18 @@ def tags_in(text: str) -> set[str]:
     return {tag for group in _TAGS.findall(text) for tag in re.findall(r"S\d+", group)}
 
 
+def looked_something_up(completion: Completion) -> bool:
+    return bool(completion.searches) or any(p.citations for p in completion.parts)
+
+
+def count_typed_citations(completion: Completion) -> int:
+    """How many citations the model typed itself, which nothing can trace."""
+    # Without a search or a citation, [12-16] is more likely to be a range.
+    if not looked_something_up(completion):
+        return 0
+    return sum(len(_TYPED_CITATIONS.findall(p.text)) for p in completion.parts)
+
+
 def replace_unknown_tags(text: str, known: Iterable[str]) -> str:
     """Keep tags in `known`, and make any other tag visibly bad."""
     known = set(known)
@@ -132,8 +144,7 @@ class SourceRegistry:
         """Write tags into an agent's text. Returns the text and what it cites."""
         used: dict[str, Source] = {}
         text = ""
-        # Without a search or a citation, [12-16] is more likely to be a range.
-        looked_up = bool(completion.searches) or any(p.citations for p in completion.parts)
+        looked_up = looked_something_up(completion)
         for part in completion.parts:
             part_text = replace_unknown_tags(part.text, self._shown)
             if looked_up:

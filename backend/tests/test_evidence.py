@@ -9,7 +9,7 @@ import pytest
 
 from sor.config import settings
 from sor.engine.documents import DocumentError, extract_text
-from sor.engine.llm_client import CUT_OFF_NOTE, Citation, LLMClient, LLMError, TextPart
+from sor.engine.llm_client import CUT_OFF_NOTE, Citation, Completion, LLMClient, LLMError, TextPart
 from sor.engine.sources import link_report
 
 A, B = "https://a.test/x_(y)", "https://b.test"
@@ -193,6 +193,30 @@ async def test_typed_citations_are_exposed_but_ranges_are_not(client, project, r
     await run_stage(1)
     outputs = (await client.get(f"{project}/stages/1")).json()["agent_outputs"]
     assert outputs[0]["content"] == "Recruit [12-16] people."
+
+
+@pytest.mark.parametrize("retry", ["cites", "types again", "fails"])
+async def test_an_agent_that_types_citations_is_asked_again(client, project, run_stage, llm, monkeypatch, retry):
+    notes = []
+
+    async def research(system_prompt, user_message, **_):
+        again = "typed its citations by hand" in user_message
+        notes.append(again)
+        if again and retry == "fails":
+            raise LLMError("down")
+        if again and retry == "cites":
+            return Completion([web("Sourced.", A)], ["q"])
+        return Completion([TextPart("Typed. [33-38]")], ["q"])
+
+    await run_stage(1)
+    await approve(client, project, 1)
+    monkeypatch.setattr(llm, "research", research)
+    await run_stage(2)
+    outputs = (await client.get(f"{project}/stages/2")).json()["agent_outputs"]
+    want = "Sourced. [S1]" if retry == "cites" else "Typed. [unknown source]"
+    assert {o["content"] for o in outputs} == {want}
+    assert all(o["status"] == "complete" for o in outputs)
+    assert notes.count(True) == notes.count(False) == len(outputs)  # once each, never more
 
 
 async def test_a_source_number_never_changes_meaning(client, project, run_stage, llm):
