@@ -100,3 +100,21 @@ async def test_projects_can_be_renamed_but_not_to_nothing(client, project):
     await client.put(project, json={"name": "Better"})
     assert (await client.put(project, json={"name": ""})).status_code == 422
     assert (await client.get(project)).json()["name"] == "Better"
+
+
+async def test_changing_the_context_marks_outputs_out_of_date(client, project, run_stage):
+    await run_stage(1)
+    await client.post(f"{project}/report")
+    await client.put(project, json={"name": "New name", "folder": ""})
+    assert (await client.get(f"{project}/report")).json()["stale"] is False
+    await client.put(project, json={"context": "An example company"})
+    assert (await client.get(f"{project}/report")).json()["stale"] is True
+
+
+async def test_an_approved_stage_can_be_run_again_and_keeps_the_notes(client, project, run_stage):
+    await run_stage(1)
+    await client.put(f"{project}/stages/1/override", json={"content": "", "notes": "Mind the gap"})
+    await client.post(f"{project}/stages/1/approve")
+    await run_stage(1)
+    stage = (await client.get(f"{project}/stages/1")).json()
+    assert (stage["status"], stage["human_notes"]) == ("complete", "Mind the gap")

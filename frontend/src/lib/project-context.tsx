@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import type { Project } from "./types";
 
-/** Sent after a rename, so the sidebar picks up the new name. */
+/** Sent after the name or folder may have changed, so the sidebar can catch up. */
 export const PROJECT_RENAMED_EVENT = "sor:project-renamed";
 
 interface ProjectContextValue {

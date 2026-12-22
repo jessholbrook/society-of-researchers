@@ -102,6 +102,19 @@ export default function StagePage() {
       project.stage_results.find((r) => r.stage_number === num)?.status !== "approved"
   );
 
+  // Later stages were built on this one, so only the newest can be redone once approved.
+  const canRunAgain =
+    result?.status === "complete" ||
+    (isApproved && !project.stage_results.some((r) => r.stage_number > stageNum));
+
+  function runAgain() {
+    const question =
+      "Run this approved step again? The agents' work here will be replaced. " +
+      "Your own text and notes are kept. You'll need to approve it again, and outputs " +
+      "are hidden until you do.";
+    if (!isApproved || confirm(question)) run();
+  }
+
   if (!stage) {
     return (
       <div className="space-y-4">
@@ -128,8 +141,8 @@ export default function StagePage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{stage.description}</p>
         </div>
-        {canEdit && result?.status === "complete" && !isRunning && (
-          <Button variant="outline" onClick={run} disabled={approving || saving || inputsBusy}>
+        {canEdit && canRunAgain && !isRunning && (
+          <Button variant="outline" onClick={runAgain} disabled={approving || saving || inputsBusy}>
             <RotateCcw />
             Run again
           </Button>
