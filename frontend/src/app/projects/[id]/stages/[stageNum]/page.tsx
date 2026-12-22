@@ -6,15 +6,19 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2, Play, RotateCcw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useProject } from "@/lib/project-context";
+import { collectSources } from "@/lib/sources";
 import { STAGE_DESCRIPTIONS, STAGE_NAMES } from "@/lib/types";
 import { useStage } from "@/lib/useStage";
 import { useSynthesisDraft } from "@/lib/useSynthesisDraft";
 import { OutputList, RunProgress } from "@/components/stage/AgentOutputs";
 import { Agreements, Disagreements, Flags } from "@/components/stage/Debate";
+import { EvidenceInputs } from "@/components/stage/EvidenceInputs";
 import { Disclosure } from "@/components/stage/Section";
+import { SourceList, SourceSummary } from "@/components/stage/Sources";
 import { Synthesis } from "@/components/stage/Synthesis";
 import { Button } from "@/components/ui/button";
 
+const EVIDENCE_STAGE = 2;
 const LAST_STAGE = 6;
 
 export default function StagePage() {
@@ -33,6 +37,8 @@ export default function StagePage() {
   );
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState(false);
+  // Documents still uploading would be missed by a run started now.
+  const [inputsBusy, setInputsBusy] = useState(false);
 
   async function save(nextOverride: string, nextNotes: string) {
     setSaving(true);
@@ -78,6 +84,7 @@ export default function StagePage() {
   const isApproved = result?.status === "approved";
   const report = result?.conflict_report;
   const outputs = result?.agent_outputs ?? [];
+  const sources = collectSources(result);
   const failed = outputs.filter((o) => o.status === "error").length;
 
   // Stages build on each other, so everything before this one must be approved.
@@ -101,7 +108,7 @@ export default function StagePage() {
           <p className="mt-1 text-sm text-muted-foreground">{STAGE_DESCRIPTIONS[stageNum]}</p>
         </div>
         {result?.status === "complete" && !isRunning && (
-          <Button variant="outline" onClick={run} disabled={approving || saving}>
+          <Button variant="outline" onClick={run} disabled={approving || saving || inputsBusy}>
             <RotateCcw />
             Run again
           </Button>
@@ -123,7 +130,10 @@ export default function StagePage() {
           Loading…
         </p>
       ) : isRunning ? (
-        <RunProgress outputs={outputs} />
+        <div className="space-y-2">
+          <RunProgress outputs={outputs} />
+          <SourceList sources={sources} />
+        </div>
       ) : !loaded ? (
         // Don't offer to run a stage that may already have results.
         <Button variant="outline" onClick={() => window.location.reload()}>
@@ -150,12 +160,17 @@ export default function StagePage() {
             </Button>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            {stageNum === EVIDENCE_STAGE && (
+              <div className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
+                <EvidenceInputs onBusyChange={setInputsBusy} />
+              </div>
+            )}
             <p className="max-w-[60ch] text-sm">
               A panel of agents will each take a different angle, then their answers are
               compared. This usually takes a few minutes, and you can leave while it runs.
             </p>
-            <Button size="lg" onClick={run}>
+            <Button size="lg" onClick={run} disabled={inputsBusy}>
               <Play />
               Run stage
             </Button>
@@ -177,6 +192,10 @@ export default function StagePage() {
               The comparison of the agents&apos; answers failed: {report.error} Their
               outputs are saved below. Run the stage again to retry.
             </p>
+          )}
+
+          {(sources.length > 0 || stageNum === EVIDENCE_STAGE) && (
+            <SourceSummary sources={sources} />
           )}
 
           <Synthesis
@@ -226,6 +245,15 @@ export default function StagePage() {
           </div>
 
           <div className="space-y-2">
+            <SourceList sources={sources} />
+            {stageNum === EVIDENCE_STAGE && !isApproved && (
+              <Disclosure title="Documents and web search">
+                <EvidenceInputs onBusyChange={setInputsBusy} />
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Changes take effect the next time you run this stage.
+                </p>
+              </Disclosure>
+            )}
             {report && <Agreements report={report} />}
             <Disclosure title={`Full agent outputs (${outputs.length})`}>
               <OutputList outputs={outputs} />

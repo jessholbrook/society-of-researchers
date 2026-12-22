@@ -6,6 +6,7 @@ import asyncio
 import json
 import random
 import re
+from dataclasses import dataclass, field
 
 import httpx
 from json_repair import repair_json
@@ -13,6 +14,31 @@ from json_repair import repair_json
 MAX_RETRIES = 5
 INITIAL_BACKOFF = 2.0  # seconds
 LONG_CALL_TIMEOUT = 600.0  # seconds, for calls that need a big output budget
+MAX_RESUMES = 5  # how often to continue a turn the API paused mid-search
+SEARCH_TOKEN_ALLOWANCE = 300  # output tokens per search, on top of the answer
+CUT_OFF_NOTE = "\n\n_[This answer was cut off at the length limit.]_"
+
+
+@dataclass
+class Citation:
+    """The API's own record of a passage the model relied on."""
+
+    title: str
+    quote: str
+    url: str | None = None
+    document_id: str | None = None
+
+
+@dataclass
+class TextPart:
+    text: str
+    citations: list[Citation] = field(default_factory=list)
+
+
+@dataclass
+class Completion:
+    parts: list[TextPart]
+    searches: list[str] = field(default_factory=list)
 
 
 class LLMClient:
@@ -65,23 +91,84 @@ class LLMClient:
             "messages": [{"role": "user", "content": user_message}],
         }
 
+        data = await self._send(payload, LONG_CALL_TIMEOUT if require_complete else 120.0)
+        if require_complete and data.get("stop_reason") == "max_tokens":
+            raise LLMError(f"The response was cut off at the {max_tokens}-token limit.")
+        return self._extract_text(data)
+
+    async def research(
+        self,
+        system_prompt: str,
+        user_message: str,
+        documents: list[dict] | None = None,
+        max_searches: int = 0,
+        temperature: float = 0.7,
+        max_tokens: int = 4096,
+        model: str | None = None,
+    ) -> Completion:
+        """Answer using uploaded documents and, if allowed, web search.
+
+        Unlike complete(), this keeps the API's citations, so the caller can
+        tell which passages came from something the model was shown.
+
+        Args:
+            documents: Dicts with id, filename and extracted_text.
+            max_searches: Most web searches to allow. 0 turns search off.
+        """
+        documents = documents or []
+        content = [
+            {
+                "type": "document",
+                "source": {"type": "text", "media_type": "text/plain", "data": d["extracted_text"]},
+                "title": d["filename"],
+                "citations": {"enabled": True},
+            }
+            for d in documents
+        ]
+        messages = [{"role": "user", "content": [*content, {"type": "text", "text": user_message}]}]
+        payload = {
+            "model": model or self._default_model,
+            "max_tokens": max_tokens + max_searches * SEARCH_TOKEN_ALLOWANCE,
+            "temperature": temperature,
+            "system": system_prompt,
+            "messages": messages,
+        }
+        if max_searches:
+            # The basic version: it works on every model, and cites directly.
+            payload["tools"] = [
+                {"type": "web_search_20250305", "name": "web_search", "max_uses": max_searches}
+            ]
+
+        blocks: list[dict] = []
+        for _ in range(MAX_RESUMES + 1):
+            data = await self._send(payload, LONG_CALL_TIMEOUT)
+            blocks += data.get("content", [])
+            if data.get("stop_reason") != "pause_turn":
+                break
+            # Hand the paused turn back unchanged and the API carries on.
+            messages.append({"role": "assistant", "content": data["content"]})
+        else:
+            raise LLMError("The web search took too many steps to finish.")
+
+        completion = _read_blocks(blocks, documents)
+        if not any(p.text.strip() for p in completion.parts):
+            raise LLMError("The model returned no text.")
+        if data.get("stop_reason") == "max_tokens":
+            completion.parts.append(TextPart(CUT_OFF_NOTE))
+        return completion
+
+    async def _send(self, payload: dict, timeout: float) -> dict:
+        """POST to the Messages API, retrying when a retry can help."""
         last_error: Exception | None = None
         for attempt in range(MAX_RETRIES):
             try:
                 response = await self._client.post(
                     "/v1/messages",
                     json=payload,
-                    timeout=httpx.Timeout(
-                        LONG_CALL_TIMEOUT if require_complete else 120.0, connect=10.0
-                    ),
+                    timeout=httpx.Timeout(timeout, connect=10.0),
                 )
                 response.raise_for_status()
-                data = response.json()
-                if require_complete and data.get("stop_reason") == "max_tokens":
-                    raise LLMError(
-                        f"The response was cut off at the {max_tokens}-token limit."
-                    )
-                return self._extract_text(data)
+                return response.json()
             except httpx.HTTPStatusError as exc:
                 last_error = exc
                 status = exc.response.status_code
@@ -195,6 +282,43 @@ class LLMClient:
                 f"No text content in API response. Full response: {json.dumps(data)[:500]}"
             )
         return "\n".join(texts)
+
+
+def _read_blocks(blocks: list[dict], documents: list[dict]) -> Completion:
+    """Pick the answer, its citations and the searches out of a response."""
+    parts: list[TextPart] = []
+    searches: dict[str, str] = {}
+    section: list[TextPart] = []  # text since the last search
+
+    for block in blocks:
+        kind = block.get("type")
+        if kind == "text":
+            citations = [_read_citation(c, documents) for c in block.get("citations") or []]
+            section.append(TextPart(block.get("text", ""), citations))
+        elif kind == "server_tool_use":
+            searches[block["id"]] = block.get("input", {}).get("query", "")
+            # Drop "Let me search for..." but keep real writing between searches.
+            if any(p.citations for p in section) or re.search(
+                r"^#", "".join(p.text for p in section), re.M
+            ):
+                parts += [*section, TextPart("\n\n")]
+            section = []
+        elif kind == "web_search_tool_result" and isinstance(block.get("content"), dict):
+            # A failed search comes back as an error object inside a 200 response.
+            query = searches.get(block["tool_use_id"], "")
+            code = block["content"].get("error_code", "error")
+            searches[block["tool_use_id"]] = f"{query} (failed: {code})"
+
+    return Completion(parts + section, [q for q in searches.values() if q])
+
+
+def _read_citation(raw: dict, documents: list[dict]) -> Citation:
+    quote = raw.get("cited_text") or ""
+    if raw.get("type") == "web_search_result_location":
+        url = raw["url"]
+        return Citation(title=raw.get("title") or url, quote=quote, url=url)
+    document = documents[raw["document_index"]]
+    return Citation(title=document["filename"], quote=quote, document_id=document["id"])
 
 
 class LLMError(Exception):

@@ -21,6 +21,7 @@ class UpdateProjectRequest(BaseModel):
     research_question: str | None = None
     context: str | None = None
     folder: str | None = None
+    web_search: bool | None = None
 
 
 def get_db() -> Database:

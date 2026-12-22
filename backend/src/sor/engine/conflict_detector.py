@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from ..models import AgentOutput, ConflictReport
 from .llm_client import LLMClient, LLMError
+from .sources import clean_tags, format_sources
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,9 @@ Rules:
 - Look beyond surface-level agreement. Two agents saying "X matters" is agreement, but one saying "X is the #1 priority" while another buries it in a list is a disagreement about emphasis.
 - Confidence scores should range from 0.0 to 1.0 based on the strength of evidence.
 - Check EVERY agent for internal contradictions. Even small ones matter.
-- Flag any claim that sounds authoritative but lacks a cited source — these are the most dangerous.
+- Source tags like [S3] were added by software, and mark text that cites a web page or document the agent read. The Sources list under each output shows the passages.
+- In evidence_chain_breaks, flag factual claims (statistics, named studies, quotes, statements about what is known) that carry no tag, or whose tag points to a passage that doesn't support them. Skip opinions, proposals and anything already marked "From memory, unverified". List at most the 8 that matter most to the conclusions.
+- Keep a finding's tags when you repeat it, in every field including the synthesis. Never invent a tag.
 - The synthesis should be actionable and balanced, not merely descriptive.
 - If within_agent_contradictions or evidence_chain_breaks are found, the synthesis MUST mention them.
 - Only output valid JSON. No markdown fences, no commentary outside the JSON.
@@ -97,6 +100,7 @@ async def detect_conflicts(
     agent_outputs: list[AgentOutput],
     llm_client: LLMClient,
     stage: int,
+    known_tags: set[str] = frozenset(),
 ) -> ConflictReport:
     """Compare agent outputs and produce a structured conflict report.
 
@@ -104,6 +108,7 @@ async def detect_conflicts(
         agent_outputs: The completed outputs from all agents in this stage.
         llm_client: The LLM client to use for analysis.
         stage: The stage number these outputs belong to.
+        known_tags: Ids of real sources. Any other source tag is replaced.
 
     Returns:
         A ConflictReport summarizing agreements, disagreements, and synthesis.
@@ -151,6 +156,8 @@ async def detect_conflicts(
         except LLMError:
             pass  # Keep first-pass results if second pass fails
 
+    data = clean_tags(data, known_tags)
+    disagreements = clean_tags(disagreements, known_tags)
     try:
         return ConflictReport(
             stage=stage,
@@ -234,6 +241,8 @@ def _build_comparison_message(agent_outputs: list[AgentOutput], stage: int) -> s
         parts.append(f"**Status:** {output.status}")
         if output.content:
             parts.append(f"\n{output.content}\n")
+            if output.sources:
+                parts.append(f"**Sources**\n{format_sources(output.sources)}\n")
         else:
             parts.append("\n(No content produced)\n")
         parts.append("---\n")

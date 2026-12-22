@@ -1,7 +1,6 @@
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Check, Loader2, X } from "lucide-react";
 import type { AgentOutput } from "@/lib/types";
+import { CitedMarkdown } from "./Cited";
 import { Disclosure } from "./Section";
 
 const STATUS: Record<AgentOutput["status"], { label: string; icon?: React.ReactNode }> = {
@@ -64,9 +63,14 @@ export function OutputList({
             {output.error ? (
               <p className="text-sm break-words text-destructive">{output.error}</p>
             ) : (
-              <div className="agent-output">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{output.content}</ReactMarkdown>
-              </div>
+              <>
+                <CitedMarkdown>{output.content}</CitedMarkdown>
+                {output.searches.length > 0 && (
+                  <p className="mt-4 max-w-[72ch] border-t pt-3 text-xs break-words text-muted-foreground">
+                    Searched for: {output.searches.join(" · ")}
+                  </p>
+                )}
+              </>
             )}
           </Disclosure>
         );

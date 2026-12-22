@@ -107,9 +107,26 @@ class Database:
                 "report_generated_at": "TEXT DEFAULT NULL",
                 "report_revision": "INTEGER DEFAULT NULL",
                 "revision": "INTEGER NOT NULL DEFAULT 0",
+                "web_search": "INTEGER NOT NULL DEFAULT 1",
+                "last_source": "INTEGER NOT NULL DEFAULT 0",
             }.items():
                 if column not in columns:
                     await db.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
+
+            cursor = await db.execute("PRAGMA table_info(stage_results)")
+            if "kept_sources" not in {row[1] for row in await cursor.fetchall()}:
+                await db.execute(
+                    "ALTER TABLE stage_results ADD COLUMN kept_sources TEXT NOT NULL DEFAULT '[]'"
+                )
+
+            # Migrate: what each agent read
+            cursor = await db.execute("PRAGMA table_info(agent_outputs)")
+            columns = {row[1] for row in await cursor.fetchall()}
+            for column in ("sources", "searches"):
+                if column not in columns:
+                    await db.execute(
+                        f"ALTER TABLE agent_outputs ADD COLUMN {column} TEXT NOT NULL DEFAULT '[]'"
+                    )
 
             # Migrate: seed new surprise-focused agents if missing
             cursor = await db.execute(
@@ -188,6 +205,7 @@ class Database:
             project = Project(
                 id=row["id"], name=row["name"], research_question=row["research_question"],
                 context=row["context"], folder=row["folder"] or "",
+                web_search=bool(row["web_search"]), last_source=row["last_source"],
                 state=ProjectState(row["state"]),
                 current_stage=row["current_stage"], created_at=row["created_at"],
                 updated_at=row["updated_at"],
@@ -205,6 +223,7 @@ class Database:
                 p = Project(
                     id=row["id"], name=row["name"], research_question=row["research_question"],
                     context=row["context"], folder=row["folder"] or "",
+                    web_search=bool(row["web_search"]), last_source=row["last_source"],
                     state=ProjectState(row["state"]),
                     current_stage=row["current_stage"], created_at=row["created_at"],
                     updated_at=row["updated_at"],
@@ -224,6 +243,9 @@ class Database:
 
     async def delete_project(self, project_id: str) -> None:
         async with self._connect() as db:
+            # SQLite doesn't enforce the schema's cascades unless told to, so be explicit.
+            for table in ("documents", "agent_outputs", "stage_results", "agents"):
+                await db.execute(f"DELETE FROM {table} WHERE project_id = ?", (project_id,))
             await db.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             await db.commit()
 
@@ -242,6 +264,7 @@ class Database:
                 status=StageStatus(row["status"]),
                 conflict_report=json.loads(row["conflict_report"]) if row["conflict_report"] else None,
                 human_override=row["human_override"], human_notes=row["human_notes"],
+                kept_sources=json.loads(row["kept_sources"]),
                 approved_at=row["approved_at"], created_at=row["created_at"],
             )
             # Load agent outputs
@@ -253,7 +276,8 @@ class Database:
                 AgentOutput(
                     id=r["id"], agent_id=r["agent_id"], agent_name=r["agent_name"],
                     stage=r["stage"], project_id=r["project_id"], content=r["content"],
-                    claims=json.loads(r["claims"]), status=r["status"], error=r["error"],
+                    claims=json.loads(r["claims"]), sources=json.loads(r["sources"]),
+                    searches=json.loads(r["searches"]), status=r["status"], error=r["error"],
                     created_at=r["created_at"],
                 )
                 for r in out_rows
@@ -276,6 +300,7 @@ class Database:
                 status=StageStatus(row["status"]),
                 conflict_report=json.loads(row["conflict_report"]) if row["conflict_report"] else None,
                 human_override=row["human_override"], human_notes=row["human_notes"],
+                kept_sources=json.loads(row["kept_sources"]),
                 approved_at=row["approved_at"], created_at=row["created_at"],
             )
             out_cursor = await db.execute(
@@ -286,7 +311,8 @@ class Database:
                 AgentOutput(
                     id=r["id"], agent_id=r["agent_id"], agent_name=r["agent_name"],
                     stage=r["stage"], project_id=r["project_id"], content=r["content"],
-                    claims=json.loads(r["claims"]), status=r["status"], error=r["error"],
+                    claims=json.loads(r["claims"]), sources=json.loads(r["sources"]),
+                    searches=json.loads(r["searches"]), status=r["status"], error=r["error"],
                     created_at=r["created_at"],
                 )
                 for r in out_rows
@@ -308,20 +334,27 @@ class Database:
                 sr.human_override, sr.human_notes = previous[0], previous[1] or ""
             await db.execute(
                 "INSERT OR REPLACE INTO stage_results "
-                "(id, project_id, stage_number, status, conflict_report, human_override, human_notes, approved_at, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "(id, project_id, stage_number, status, conflict_report, human_override, human_notes, kept_sources, approved_at, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (sr.id, sr.project_id, sr.stage_number, sr.status, conflict_json,
-                 sr.human_override, sr.human_notes, sr.approved_at, sr.created_at),
+                 sr.human_override, sr.human_notes,
+                 json.dumps([s.model_dump() for s in sr.kept_sources]), sr.approved_at, sr.created_at),
             )
             for out in sr.agent_outputs:
                 await db.execute(
                     "INSERT OR REPLACE INTO agent_outputs "
-                    "(id, agent_id, agent_name, stage, project_id, stage_result_id, content, claims, status, error, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, agent_id, agent_name, stage, project_id, stage_result_id, content, claims, sources, searches, status, error, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (out.id, out.agent_id, out.agent_name, out.stage, out.project_id, sr.id,
                      out.content, json.dumps([c.model_dump() for c in out.claims]),
+                     json.dumps([s.model_dump() for s in out.sources]), json.dumps(out.searches),
                      out.status, out.error, out.created_at),
                 )
+            numbers = [int(s.id[1:]) for out in sr.agent_outputs for s in out.sources]
+            await db.execute(
+                "UPDATE projects SET last_source = MAX(last_source, ?) WHERE id = ?",
+                (max(numbers, default=0), sr.project_id),
+            )
             await self._bump_revision(db, sr.project_id)
             await db.commit()
 
@@ -483,23 +516,20 @@ class Database:
             rows = await cursor.fetchall()
             return [dict(r) for r in rows]
 
-    async def delete_document(self, doc_id: str) -> None:
+    async def delete_document(self, project_id: str, doc_id: str) -> None:
         async with self._connect() as db:
-            await db.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+            await db.execute(
+                "DELETE FROM documents WHERE id = ? AND project_id = ?", (doc_id, project_id)
+            )
             await db.commit()
 
-    async def get_documents_text(self, project_id: str) -> str:
-        """Return concatenated extracted text from all documents for a project."""
+    async def get_documents(self, project_id: str) -> list[dict]:
+        """Return the id, filename and text of every document in a project."""
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
-                "SELECT filename, extracted_text FROM documents WHERE project_id = ? ORDER BY created_at",
+                "SELECT id, filename, extracted_text FROM documents "
+                "WHERE project_id = ? ORDER BY created_at, id",
                 (project_id,),
             )
-            rows = await cursor.fetchall()
-            if not rows:
-                return ""
-            parts = []
-            for r in rows:
-                parts.append(f"## {r['filename']}\n{r['extracted_text']}")
-            return "\n\n".join(parts)
+            return [dict(r) for r in await cursor.fetchall()]

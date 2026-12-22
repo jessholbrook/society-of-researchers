@@ -1,16 +1,23 @@
 import { authFetch } from "./auth";
-import type { Project, SavedReport, StageResult, AgentConfig } from "./types";
+import type { AgentConfig, Project, SavedReport, StageResult, UploadedDocument } from "./types";
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await authFetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json" },
+    // The browser has to set the type itself for uploads, to include the boundary.
+    headers: options?.body instanceof FormData ? {} : { "Content-Type": "application/json" },
   });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`API error ${res.status}: ${body}`);
-  }
+  if (!res.ok) throw new Error(errorMessage(res.status, await res.text()));
   return res.json();
+}
+
+/** The server's own explanation if it gave one, otherwise the raw response. */
+function errorMessage(status: number, body: string): string {
+  try {
+    const { detail } = JSON.parse(body);
+    if (typeof detail === "string") return detail;
+  } catch {}
+  return `API error ${status}: ${body}`;
 }
 
 export const api = {
@@ -19,10 +26,26 @@ export const api = {
   getProject: (id: string) => apiFetch<Project>(`/api/projects/${id}`),
   createProject: (data: { name: string; research_question: string; context?: string; folder?: string }) =>
     apiFetch<Project>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
-  updateProject: (id: string, data: { name?: string; research_question?: string; context?: string; folder?: string }) =>
+  updateProject: (id: string, data: { name?: string; research_question?: string; context?: string; folder?: string; web_search?: boolean }) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteProject: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
+
+  // Documents
+  listDocuments: (projectId: string) =>
+    apiFetch<UploadedDocument[]>(`/api/projects/${projectId}/documents`),
+  uploadDocument: (projectId: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return apiFetch<UploadedDocument>(`/api/projects/${projectId}/documents`, {
+      method: "POST",
+      body,
+    });
+  },
+  deleteDocument: (projectId: string, docId: string) =>
+    apiFetch<{ ok: boolean }>(`/api/projects/${projectId}/documents/${docId}`, {
+      method: "DELETE",
+    }),
 
   // Stages
   getStageResult: (projectId: string, stageNum: number) =>

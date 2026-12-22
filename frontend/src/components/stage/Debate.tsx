@@ -1,4 +1,5 @@
 import type { ConflictReport } from "@/lib/types";
+import { CitedText } from "./Cited";
 import { Disclosure, Section } from "./Section";
 
 export function Disagreements({ report }: { report: ConflictReport }) {
@@ -14,15 +15,19 @@ export function Disagreements({ report }: { report: ConflictReport }) {
         <article key={i} className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
           <h3 className="text-sm font-semibold">{d.topic}</h3>
           <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
-            {d.summary}
+            <CitedText>{d.summary}</CitedText>
           </p>
           <div className="mt-3 grid gap-x-6 gap-y-4 border-t pt-3 md:grid-cols-2">
             {d.positions.map((p, j) => (
               <div key={j} className="text-sm leading-relaxed">
                 <p className="font-medium">{p.agent_name}</p>
-                <p className="mt-0.5">{p.position}</p>
+                <p className="mt-0.5">
+                  <CitedText>{p.position}</CitedText>
+                </p>
                 {p.evidence && (
-                  <p className="mt-1 text-muted-foreground">Basis: {p.evidence}</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Basis: <CitedText>{p.evidence}</CitedText>
+                  </p>
                 )}
               </div>
             ))}
@@ -59,9 +64,13 @@ export function Agreements({ report }: { report: ConflictReport }) {
         {report.agreements.map((a, i) => (
           <li key={i} className="max-w-[72ch] text-sm leading-relaxed">
             <p className="font-medium">{a.topic}</p>
-            <p className="text-muted-foreground">{a.summary}</p>
+            <p className="text-muted-foreground">
+              <CitedText>{a.summary}</CitedText>
+            </p>
             {(a.evidence ?? []).length > 0 && (
-              <p className="mt-1 text-muted-foreground">Basis: {a.evidence.join("; ")}</p>
+              <p className="mt-1 text-muted-foreground">
+                Basis: <CitedText>{a.evidence.join("; ")}</CitedText>
+              </p>
             )}
             {(a.supporting_agents ?? []).length > 0 && (
               <p className="mt-1 text-xs text-muted-foreground">
@@ -95,7 +104,9 @@ function BulletBox({
       <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="mt-2 max-w-[72ch] list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
         {items.map((item, i) => (
-          <li key={i}>{item}</li>
+          <li key={i}>
+            <CitedText>{item}</CitedText>
+          </li>
         ))}
       </ul>
     </div>

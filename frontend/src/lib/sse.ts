@@ -1,16 +1,22 @@
 import { api } from "./api";
 import { authFetch } from "./auth";
-import type { ConflictReport } from "./types";
+import type { Source, ConflictReport } from "./types";
 
 interface AgentEvent {
   agent_id: string;
   agent_name: string;
 }
 
+export type AgentCompleteEvent = AgentEvent & {
+  content: string;
+  sources: Source[];
+  searches: string[];
+};
+
 export interface SSECallbacks {
   onStageStart?: () => void;
   onAgentStart?: (data: AgentEvent) => void;
-  onAgentComplete?: (data: AgentEvent & { content: string }) => void;
+  onAgentComplete?: (data: AgentCompleteEvent) => void;
   onAgentError?: (data: AgentEvent & { error: string }) => void;
   onConflictComplete?: (data: ConflictReport) => void;
   /** The run finished and its result is saved. */
@@ -56,7 +62,7 @@ export function runStageSSE(
         callbacks.onAgentStart?.(data as AgentEvent);
         return false;
       case "agent_complete":
-        callbacks.onAgentComplete?.(data as AgentEvent & { content: string });
+        callbacks.onAgentComplete?.(data as AgentCompleteEvent);
         return false;
       case "agent_error":
         callbacks.onAgentError?.(data as AgentEvent & { error: string });

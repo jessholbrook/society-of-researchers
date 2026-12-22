@@ -29,6 +29,8 @@ class Project(BaseModel):
     research_question: str
     context: str = ""
     folder: str = ""
+    web_search: bool = True  # may Stage 2 agents search the web?
+    last_source: int = 0  # highest source number ever used, so none is reused
     state: ProjectState = ProjectState.DRAFT
     current_stage: int = 1
     stage_results: list[StageResult] = Field(default_factory=list)

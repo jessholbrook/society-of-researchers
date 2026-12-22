@@ -45,7 +45,7 @@ Each stage runs every enabled agent in parallel (subject to a configurable Anthr
 
 ### 1. Create a project
 
-You start with a research question. Optional: add background context and a folder to group related projects. (Document upload is available in the iOS app only for now.)
+You start with a research question. Optional: add background context and a folder to group related projects. You add documents in Stage 2.
 
 ![New project form](docs/screenshots/05-new-project.png)
 
@@ -61,17 +61,28 @@ When you click **Run Stage**, agents start in waves (capped at 2 concurrent on t
 
 ![Stage detail](docs/screenshots/03-stage-detail.png)
 
-### 3. Review the debate
+### 3. Give Stage 2 real evidence
+
+Stage 2 (Evidence Gathering) works from two things:
+
+- **Your documents.** PDF, Word (`.docx`), text or CSV. Every agent reads them in full, in every stage you run after adding them. The limit is 400,000 characters per project.
+- **Web search.** On by default, with a switch per project. Agents write their own queries from your question, context and documents, so turn it off for confidential work. Only Stage 2 searches; later stages work from the evidence you approved.
+
+Claims that cite a document or web page carry a tag like **S3**. Click it to see the passage. Tags come from the citations the Claude API attaches to its response, not from the model's say-so, and they keep the same number in later stages and in the report. If a model writes a tag that doesn't exist, it is replaced with "[unknown source]". A claim with no tag has no source.
+
+A tag proves the agent was shown that passage. It doesn't prove the passage supports the claim, or that the source is any good. In later stages, it is the model that decides which tags to carry forward.
+
+### 4. Review the debate
 
 After all agents finish, the **conflict detector** pass extracts where they agree, where they disagree (with each agent's position and what it's based on), what tensions remain unresolved, which claims have no source, which agents contradict themselves, and a synthesis paragraph. If the analysis fails or is cut off, the page says so. The stage page puts it all in one place: the synthesis first, then disagreements, then anything you should check before relying on it. Agreements and the agents' full outputs are folded away at the bottom.
 
 The disagreement is where the value is — most "give me an answer" AI tools paper over the disagreements; this one foregrounds them.
 
-### 4. Edit, override, or accept
+### 5. Edit, override, or accept
 
 **Edit or add a note** on the synthesis lets you rewrite it or leave guidance for later stages. Your version *replaces* the agents' outputs and synthesis in later stages and in the final report, and your notes go with it. (The report still lists where the agents disagreed, as a debate record.) Overrides survive a re-run, and approving a stage saves any unsaved text first.
 
-### 5. Approve and advance
+### 6. Approve and advance
 
 Approving a stage locks its output and passes it as context to the next stage's agents. After all 6 stages are approved, the system generates a comprehensive markdown research report from the cumulative findings. The report is saved; it is only rewritten when you ask, and the page tells you if stages have changed since.
 
@@ -114,6 +125,7 @@ Backend reads these from `backend/.env` (or env vars on the deployed host):
 | `AGENT_MODEL` | _(unset)_ | If set, overrides the per-agent stored model. Use `claude-haiku-4-5-20251001` for fast demos |
 | `AGENT_MAX_TOKENS` | `4096` | Cap on response length per agent run |
 | `AGENT_MAX_CONCURRENCY` | `3` | How many agent calls hit Anthropic at once. Lower this if you hit `429: concurrent connections` errors |
+| `WEB_SEARCH_MAX_USES` | `5` | Most web searches one Stage 2 agent may run. Anthropic charges $10 per 1,000 searches, plus tokens for the results |
 | `APP_PASSWORD` | _(unset)_ | Shared password for the whole API. Unset means **no login**: anyone with the URL can read, delete, and spend your credits. The iOS app can't send a password yet |
 | `SHUTDOWN_GRACE_SECONDS` | `5` | How long in-flight stage runs get to finish when the server stops |
 | `DATABASE_PATH` | `./data/sor.db` | SQLite path |
@@ -172,6 +184,8 @@ society-of-researchers/
 │   │   ├── engine/
 │   │   │   ├── orchestrator.py  # Stage runner, semaphore, SSE events
 │   │   │   ├── runs.py          # Background runs that clients can leave and rejoin
+│   │   │   ├── sources.py       # Source tags, built from API citations
+│   │   │   ├── documents.py     # Text from PDF, Word and text files
 │   │   │   ├── context.py       # How overrides replace AI text downstream
 │   │   │   ├── llm_client.py    # Async Anthropic client w/ retries + jitter
 │   │   │   ├── conflict_detector.py

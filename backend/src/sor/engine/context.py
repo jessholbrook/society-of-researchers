@@ -8,6 +8,7 @@ see the version they overrode presented as a finding.
 from __future__ import annotations
 
 from ..models import StageResult
+from .sources import collect_sources, format_sources, tags_in
 
 
 def stage_findings(sr: StageResult) -> str:
@@ -26,5 +27,11 @@ def stage_findings(sr: StageResult) -> str:
 
     if sr.human_notes:
         parts.append(f"### Researcher's notes\n{sr.human_notes}")
+
+    # List what the tags point to. An override may keep only some of them.
+    used = tags_in("\n".join(parts))
+    sources = [s for i, s in collect_sources([sr]).items() if i in used]
+    if sources:
+        parts.append(f"### Sources\n{format_sources(sources)}")
 
     return "\n\n".join(parts)

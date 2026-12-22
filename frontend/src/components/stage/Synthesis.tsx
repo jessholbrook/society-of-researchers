@@ -6,6 +6,7 @@ import type { Draft } from "@/lib/useSynthesisDraft";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { CitedText } from "./Cited";
 import { Section } from "./Section";
 
 interface SynthesisProps {
@@ -46,7 +47,8 @@ export function Synthesis({
             />
             <p id="synthesis-help" className="text-sm text-muted-foreground">
               If you change this, later stages and the report see only your text, not the
-              agents&apos; full outputs. Include anything they&apos;ll need.
+              agents&apos; full outputs. Include anything they&apos;ll need, and keep tags like
+              [S3] to keep a claim&apos;s source.
             </p>
           </div>
           <div className="space-y-2">
@@ -97,7 +99,7 @@ export function Synthesis({
       <div className="space-y-4 rounded-lg bg-card p-4 ring-1 ring-foreground/10">
         {override || aiText ? (
           <p className="max-w-[72ch] whitespace-pre-wrap text-[15px] leading-relaxed">
-            {override ?? aiText}
+            <CitedText>{override ?? aiText}</CitedText>
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
@@ -118,7 +120,7 @@ export function Synthesis({
               Compare with the AI version
             </summary>
             <p className="mt-2 max-w-[72ch] whitespace-pre-wrap leading-relaxed text-muted-foreground">
-              {aiText}
+              <CitedText>{aiText}</CitedText>
             </p>
             <Button
               variant="outline"

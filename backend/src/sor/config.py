@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     agent_max_tokens: int = 4096
     agent_max_concurrency: int = 3
 
+    # Most web searches one Stage 2 agent may run. Searches are billed per use.
+    web_search_max_uses: int = 5
+
     # Shared password for the whole API. Leave unset to run without a login.
     app_password: str = ""
 

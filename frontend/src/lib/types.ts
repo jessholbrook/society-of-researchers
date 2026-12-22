@@ -19,6 +19,21 @@ export interface AgentConfig {
   project_id: string | null;
 }
 
+/** A web page or uploaded document that an agent read and cited. */
+export interface Source {
+  id: string;
+  title: string;
+  url: string | null;
+  document_id: string | null;
+  quotes: string[];
+}
+
+export interface UploadedDocument {
+  id: string;
+  filename: string;
+  text_length: number;
+}
+
 export interface AgentOutput {
   id: string;
   agent_id: string;
@@ -27,6 +42,8 @@ export interface AgentOutput {
   project_id: string;
   content: string;
   claims: Claim[];
+  sources: Source[];
+  searches: string[];
   status: "pending" | "running" | "complete" | "error";
   error: string | null;
   created_at: string;
@@ -74,6 +91,8 @@ export interface StageResult {
   conflict_report: ConflictReport | null;
   human_override: string | null;
   human_notes: string;
+  /** Sources your text cites that came from an earlier run. */
+  kept_sources: Source[];
   approved_at: string | null;
   created_at: string;
 }
@@ -92,6 +111,7 @@ export interface Project {
   research_question: string;
   context: string;
   folder: string;
+  web_search: boolean;
   state: ProjectState;
   current_stage: number;
   stage_results: StageResult[];

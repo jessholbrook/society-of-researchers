@@ -6,7 +6,7 @@ import pytest
 
 from sor import main
 from sor.config import settings
-from sor.engine.llm_client import LLMClient, LLMError
+from sor.engine.llm_client import Completion, LLMClient, LLMError, TextPart
 
 DEBATE = {
     "agreements": [{"topic": "Agreed", "summary": "AI-AGREEMENT"}],
@@ -26,14 +26,19 @@ class FakeLLM:
         self.hold = False
         self.fail_agents = False
         self.delays: dict[str, float] = {}
+        self.parts: list[TextPart] = []  # what agents answer, if not plain text
+        self.searches: list[str] = []
+        self.synthesis = "AI-SYNTHESIS"
+        self.report: str | None = None
+        self.research_calls: list[tuple[str, list[dict], int]] = []
 
     async def complete(self, system_prompt, user_message, **_):
         self.calls.append((system_prompt, user_message))
         if "conflict analyst" in system_prompt:
-            return json.dumps(DEBATE)
+            return json.dumps({**DEBATE, "synthesis": self.synthesis})
         if "report writer" in system_prompt:
             await asyncio.sleep(0.02)
-            return f"REPORT {self.count('report writer')}"
+            return self.report or f"REPORT {self.count('report writer')}"
         if self.hold:
             await self.gate.wait()
         for name, delay in self.delays.items():
@@ -42,6 +47,11 @@ class FakeLLM:
         if self.fail_agents:
             raise LLMError("no credit")
         return "AGENT-OUTPUT"
+
+    async def research(self, system_prompt, user_message, documents=(), max_searches=0, **_):
+        text = await self.complete(system_prompt, user_message)
+        self.research_calls.append((system_prompt, list(documents), max_searches))
+        return Completion(self.parts or [TextPart(text)], self.searches)
 
     def count(self, text: str) -> int:
         return sum(text in system for system, _ in self.calls)
@@ -54,6 +64,7 @@ class FakeLLM:
 def llm(monkeypatch):
     fake = FakeLLM()
     monkeypatch.setattr(LLMClient, "complete", lambda self, *a, **k: fake.complete(*a, **k))
+    monkeypatch.setattr(LLMClient, "research", lambda self, *a, **k: fake.research(*a, **k))
     return fake
 
 

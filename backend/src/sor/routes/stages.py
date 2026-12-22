@@ -10,6 +10,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from ..models import StageResult, StageStatus, Project
 from ..engine.context import stage_findings
+from ..engine.sources import collect_sources, link_report
 from ..engine.orchestrator import StageOrchestrator
 from ..engine.runs import RunManager, StageRun
 from ..engine.llm_client import LLMClient
@@ -194,7 +195,11 @@ Attribute key claims to the agents that made them where relevant.
 
 Some stages contain a "Researcher's version". That text is the human researcher's final word \
 for the stage: report it as the finding, and never contradict it or reinstate what it replaced. \
-Debate records list where agents differed; use them for the tensions section, not as findings.\
+Debate records list where agents differed; use them for the tensions section, not as findings.
+
+Source tags like [S3] mark claims that cite something an agent read. Keep the tag on every claim \
+you repeat, and never invent one. Do not write a list of sources: it is added automatically. \
+Say plainly where an important claim has no source.\
 """
 
 
@@ -244,6 +249,7 @@ async def _write_report(project_id: str) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}")
 
+    report = link_report(report, collect_sources(project.stage_results))
     generated_at = datetime.now(timezone.utc).isoformat()
     await db.save_report(project_id, report, generated_at, revision)
     saved = await db.get_report(project_id)

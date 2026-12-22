@@ -21,6 +21,16 @@ class Claim(BaseModel):
     source: str = ""
 
 
+class Source(BaseModel):
+    """Something an agent read and cited: a web page or an uploaded document."""
+
+    id: str  # "S1", "S2", ... unique within a project
+    title: str
+    url: str | None = None  # set for web pages
+    document_id: str | None = None  # set for uploaded documents
+    quotes: list[str] = Field(default_factory=list)
+
+
 class AgentConfig(BaseModel):
     id: str = Field(default_factory=_new_id)
     name: str
@@ -43,6 +53,8 @@ class AgentOutput(BaseModel):
     project_id: str
     content: str = ""
     claims: list[Claim] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
+    searches: list[str] = Field(default_factory=list)  # web searches it ran
     status: str = "pending"
     error: str | None = None
     created_at: str = Field(default_factory=_now_iso)

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from .agent import AgentConfig, AgentOutput
+from .agent import AgentConfig, AgentOutput, Source
 from .conflict import ConflictReport
 
 
@@ -61,5 +61,7 @@ class StageResult(BaseModel):
     conflict_report: ConflictReport | None = None
     human_override: str | None = None
     human_notes: str = ""
+    # Sources the researcher's text cites that came from an earlier run.
+    kept_sources: list[Source] = Field(default_factory=list)
     approved_at: str | None = None
     created_at: str = Field(default_factory=_now_iso)

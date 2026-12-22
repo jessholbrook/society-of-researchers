@@ -63,6 +63,7 @@ export function useStage(
               created_at: new Date().toISOString(),
               human_override: prev?.human_override ?? null,
               human_notes: prev?.human_notes ?? "",
+              kept_sources: prev?.kept_sources ?? [],
               status: "running",
               agent_outputs: [],
               conflict_report: null,
@@ -84,6 +85,8 @@ export function useStage(
                       project_id: projectId,
                       content: "",
                       claims: [],
+                      sources: [],
+                      searches: [],
                       status: "running",
                       error: null,
                       created_at: new Date().toISOString(),
@@ -91,8 +94,8 @@ export function useStage(
                   ],
                 }
             ),
-          onAgentComplete: ({ agent_id, content }) =>
-            updateAgent(agent_id, { content, status: "complete" }),
+          onAgentComplete: ({ agent_id, content, sources, searches }) =>
+            updateAgent(agent_id, { content, sources, searches, status: "complete" }),
           onAgentError: ({ agent_id, error }) =>
             updateAgent(agent_id, { error, status: "error" }),
           onStageComplete: async () => {
